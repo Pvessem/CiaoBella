@@ -235,6 +235,7 @@
     header();
     if (!S.profile || editing) renderOnboarding();
     else if (view === 'manage') { renderManage(); return; }
+    else if (view === 'stats' && !sess) renderStats();
     else if (!sess) renderHome();
     else if (sess.i >= sess.steps.length) renderDone();
     else renderStep(sess.steps[sess.i]);
@@ -275,7 +276,7 @@
       </div>
       <p class="muted small">${q ? 'Gemiste zinnen en werkwoorden wachten hier op je – geen haast.' : 'Niets te herhalen. Mooi!'}
         ${seenCounts()}</p>
-      <p class="small"><button class="chip" data-act="manage">Werkwoorden toevoegen</button> <button class="chip" data-act="settings">Niveau of focus wijzigen</button></p>
+      <p class="small"><button class="chip" data-act="stats">📊 Mijn voortgang</button> <button class="chip" data-act="manage">Werkwoorden toevoegen</button> <button class="chip" data-act="settings">Niveau of focus wijzigen</button></p>
       <p class="small muted">${online ? 'Voortgang wordt opgeslagen in de database.' : 'Offline-modus: voortgang wordt alleen in deze browser bewaard.'}</p>
       <p class="small muted">Hulp bij werkwoorden: <a href="https://coniugazione.reverso.net/coniugazione-italiano.html" target="_blank" rel="noopener">Reverso Coniugazione</a></p>`;
   }
@@ -321,6 +322,40 @@
       }
     }
     renderManage(msg);
+  }
+
+  function renderStats() {
+    const tot = { p: { n: 0, w: 0 }, v: { n: 0, w: 0 } };
+    Object.keys(shown).forEach(k => { const t = tot[k[0]]; if (t) { t.n += shown[k].times; t.w += shown[k].wrong; } });
+    const n = tot.p.n + tot.v.n, bad = tot.p.w + tot.v.w, good = n - bad;
+    const pct = n ? Math.round(good / n * 100) : 0;
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const e = (S.days || {})[dayStr(d)] || { ok: 0, bad: 0 };
+      days.push({ lbl: d.toLocaleDateString('nl-NL', { weekday: 'short' }), ok: e.ok, bad: e.bad });
+    }
+    const max = Math.max(1, ...days.map(d => d.ok + d.bad));
+    const bar = (a, b) => `<div class="col" title="${a} goed, ${b} fout"><span class="num">${a + b || ''}</span>
+      <div class="stack"><i class="bad" style="height:${b / max * 100}%"></i><i class="good" style="height:${a / max * 100}%"></i></div></div>`;
+    const kind = (label, t) => `<li><span>${label}</span><b>${t.n - t.w} goed · ${t.w} fout</b></li>`;
+    app.innerHTML = `<h1 data-focus tabindex="-1">Mijn voortgang 📊</h1>
+      <div class="card">
+        <div class="donut-wrap">
+          <div class="donut" role="img" aria-label="${pct}% goed" style="--p:${pct * 3.6}deg"><b>${pct}%</b></div>
+          <ul class="legend"><li><i class="dot good"></i>${good} goed</li><li><i class="dot bad"></i>${bad} fout</li><li class="muted">${n} antwoorden in totaal</li></ul>
+        </div>
+      </div>
+      <div class="tiles-row">
+        <div class="stat"><b>${S.sessions || 0}</b><span>sessies</span></div>
+        <div class="stat"><b>${streakActive() ? S.streak : 0}</b><span>dagen op rij</span></div>
+        <div class="stat"><b>${Object.keys(shown).length}</b><span>verschillende vragen</span></div>
+      </div>
+      <div class="card"><h2 style="margin-top:0">Laatste 7 dagen</h2>
+        <div class="bars" role="img" aria-label="Antwoorden per dag, laatste 7 dagen">${days.map(d => bar(d.ok, d.bad)).join('')}</div>
+        <div class="bars lbls">${days.map(d => `<span>${d.lbl}</span>`).join('')}</div></div>
+      <ul class="kinds">${kind('Zinnen', tot.p)}${kind('Werkwoorden', tot.v)}</ul>
+      <p class="center"><button class="btn block" data-act="home">Terug naar start</button></p>`;
   }
 
   function renderManage(msg) {
@@ -500,10 +535,14 @@
     const k = stepKey(s);
     markShown(k, s.k === 'verb' ? 'verb' : 'phrase', ok);
     if (ok) delQ(k); else { addQ(k); sess.missed++; }
+    const d = (S.days = S.days || {}), t = (d[today()] = d[today()] || { ok: 0, bad: 0 });
+    if (ok) t.ok++; else t.bad++;
+    save();
   }
 
   function renderDone() {
     if (sess.daily) markToday();
+    S.sessions = (S.sessions || 0) + 1; save();
     header();
     const q = S.queue.length;
     app.innerHTML = `<div class="big" aria-hidden="true">🍝</div>
@@ -538,6 +577,7 @@
       case 'verbs': startVerbs(); break;
       case 'home': sess = null; view = null; render(); break;
       case 'manage': view = 'manage'; render(); break;
+      case 'stats': view = 'stats'; render(); break;
       case 'next': advance(); break;
       case 'acc': { const i = $('#ans'); if (i) { const st = i.selectionStart, en = i.selectionEnd; i.setRangeText(b.dataset.c, st, en, 'end'); i.focus(); } break; }
       case 'hint': { const w = s.p.it.split(' '); $('#hint').textContent = w.slice(0, Math.min(2, w.length)).join(' ') + ' …'; break; }
