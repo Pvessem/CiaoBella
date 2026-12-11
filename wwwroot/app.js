@@ -355,6 +355,12 @@
         <div class="bars" role="img" aria-label="Antwoorden per dag, laatste 7 dagen">${days.map(d => bar(d.ok, d.bad)).join('')}</div>
         <div class="bars lbls">${days.map(d => `<span>${d.lbl}</span>`).join('')}</div></div>
       <ul class="kinds">${kind('Zinnen', tot.p)}${kind('Werkwoorden', tot.v)}</ul>
+      ${online ? '' : `<div class="card"><h2 style="margin-top:0">Back-up</h2>
+        <p class="small muted">Bewaar je voortgang in een bestand, bijvoorbeeld voordat je je browsergegevens wist of van telefoon wisselt.</p>
+        <div class="row"><button class="btn ghost" data-act="export">Back-up opslaan</button>
+        <button class="btn ghost" data-act="import">Back-up terugzetten</button></div>
+        <input type="file" id="impfile" accept="application/json,.json" hidden>
+        <p class="small" id="impmsg" role="status"></p></div>`}
       <p class="center"><button class="btn block" data-act="home">Terug naar start</button></p>`;
   }
 
@@ -578,6 +584,15 @@
       case 'home': sess = null; view = null; render(); break;
       case 'manage': view = 'manage'; render(); break;
       case 'stats': view = 'stats'; render(); break;
+      case 'export': {
+        const blob = new Blob([JSON.stringify({ app: 'ciaobella', v: 1, state: S, shown })], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'ciaobella-backup-' + today() + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        $('#impmsg').textContent = 'Back-up opgeslagen in je downloads.'; break;
+      }
+      case 'import': $('#impfile').click(); break;
       case 'next': advance(); break;
       case 'acc': { const i = $('#ans'); if (i) { const st = i.selectionStart, en = i.selectionEnd; i.setRangeText(b.dataset.c, st, en, 'end'); i.focus(); } break; }
       case 'hint': { const w = s.p.it.split(' '); $('#hint').textContent = w.slice(0, Math.min(2, w.length)).join(' ') + ' …'; break; }
@@ -598,6 +613,23 @@
     render();
     if (id) { const e = $(`[data-act=lang][data-v=${id}]`); if (e) e.focus(); }
   }
+
+  document.addEventListener('change', e => {
+    if (e.target.id !== 'impfile' || !e.target.files[0]) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const msg = $('#impmsg');
+      try {
+        const d = JSON.parse(rd.result);
+        if (d.app !== 'ciaobella' || !d.state || !d.state.profile || typeof d.shown !== 'object') throw 0;
+        S = Object.assign({ profile: null, queue: [], streak: 0, last: null }, d.state);
+        shown = d.shown;
+        try { localStorage.setItem(SHOWN_KEY, JSON.stringify(shown)); } catch (x) {}
+        save(); render();
+      } catch (x) { msg.textContent = 'Dit is geen geldige CiaoBella-back-up.'; }
+    };
+    rd.readAsText(e.target.files[0]);
+  });
 
   document.addEventListener('submit', e => {
     e.preventDefault();
