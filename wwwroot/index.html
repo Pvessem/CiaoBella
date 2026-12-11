@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#faf3e6">
+<meta name="theme-color" content="#b94623">
 <title>CiaoBella – leer elke dag een beetje Italiaans</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="fx.css">
+<script>try{var t=localStorage.getItem('ciaobella.theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
@@ -15,11 +17,13 @@
 <header class="top">
   <button class="brand" id="homeBtn" aria-label="CiaoBella start">Ciao<span>Bella</span></button>
   <div class="top-right">
+    <button class="chip" id="themeBtn" aria-label="Donker thema" aria-pressed="false" title="Licht/donker thema">🌓</button>
     <button class="chip" id="langBtn" aria-label="Vertaaltaal">NL</button>
     <span class="streak" id="streak" aria-live="polite"></span>
   </div>
 </header>
 <main id="app" tabindex="-1"></main>
+<div id="live" class="fx-sr" role="status" aria-live="polite" aria-atomic="true"></div>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>

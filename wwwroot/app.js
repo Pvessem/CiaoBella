@@ -144,18 +144,30 @@
 
   // ---------- speech ----------
   let slow = false;
-  function speak(text) {
+  let curUtt = null, playBtn = null;
+  function setPlaying(btn) {
+    if (playBtn) playBtn.classList.remove('playing');
+    playBtn = btn || null;
+    if (playBtn) playBtn.classList.add('playing');
+  }
+  function speak(text, btn) {
     if (!('speechSynthesis' in window)) { alert('Audio wordt niet ondersteund in deze browser.'); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
+    curUtt = u;
+    const wave = btn && btn.classList.contains('wave-btn') ? btn : null;
+    setPlaying(wave);
+    const done = () => { if (curUtt === u) setPlaying(null); };
+    u.onend = done; u.onerror = done;
     u.lang = 'it-IT';
     u.rate = slow ? 0.55 : 0.95;
     const v = speechSynthesis.getVoices().find(x => x.lang && x.lang.replace('_', '-').toLowerCase() === 'it-it');
     if (v) u.voice = v;
     speechSynthesis.speak(u);
   }
+  const waveBtn = (text, label) => `<button class="wave-btn" data-act="speak" data-text="${esc(text)}" aria-label="${label || 'Beluister de zin'}"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Luister</button>`;
   const audioBar = text => `<div class="row" role="group" aria-label="Audio">
-    <button class="btn ghost" data-act="speak" data-text="${esc(text)}">🔊 Luister</button>
+    ${waveBtn(text)}
     <button class="chip" data-act="slow" aria-pressed="${slow}">🐢 Langzaam</button></div>`;
   const noteOf = p => NOTES_NL[p.id] || p.note;
 
@@ -223,17 +235,136 @@
   }
 
   // ---------- rendering ----------
+  const FLAME = '<span class="flame" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#e2751f" d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 4-5z"/><path fill="#f2c230" d="M12 12c1 2 3 3 3 5a3 3 0 0 1-6 0c0-2 2-3 3-5z"/></svg></span>';
+  const ICONS = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    verbs: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+    review: '<path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/>',
+    stats: '<path d="M5 20V10M12 20V4M19 20v-7"/>'
+  };
+  const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const announce = t => { const l = $('#live'); if (l) { l.textContent = ''; setTimeout(() => { l.textContent = t; }, 30); } };
+
   function header() {
     const lb = $('#langBtn');
     lb.hidden = !S.profile;
     if (S.profile) lb.textContent = S.profile.lang.toUpperCase();
     const st = $('#streak');
-    st.textContent = S.profile && streakActive() && S.streak ? `🔥 ${S.streak} dagen op rij` : '';
+    const on = S.profile && streakActive() && S.streak;
+    st.innerHTML = on ? `${FLAME}${S.streak} dagen op rij` : '';
+    st.classList.toggle('hot', !!on && S.last === today());
+  }
+
+  // ---------- tab bar ----------
+  let tabbar = null;
+  function renderTabs(show, active) {
+    document.body.classList.toggle('has-tabbar', show);
+    if (!show) { if (tabbar) tabbar.hidden = true; return; }
+    const q = S.queue.length;
+    const tabs = [['home', 'Start'], ['verbs', 'Werkwoorden'], ['review', q ? `Herhalen (${q})` : 'Herhalen'], ['stats', 'Voortgang']];
+    if (!tabbar) {
+      tabbar = document.createElement('nav');
+      tabbar.className = 'tabbar';
+      tabbar.setAttribute('aria-label', 'Hoofdmenu');
+      document.body.appendChild(tabbar);
+      tabbar.addEventListener('click', e => {
+        const b = e.target.closest('[data-tab]');
+        if (!b || b.disabled) return;
+        const t = b.dataset.tab;
+        if (t === 'home') { sess = null; view = null; render(); }
+        else if (t === 'stats') { sess = null; view = 'stats'; render(); }
+        else if (t === 'verbs') { view = null; startVerbs(); }
+        else if (t === 'review') { view = null; startReview(); }
+      });
+      tabbar.addEventListener('keydown', e => {
+        const k = e.key;
+        if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(k) < 0) return;
+        const list = Array.prototype.slice.call(tabbar.querySelectorAll('.tab:not(:disabled)'));
+        let i = list.indexOf(document.activeElement);
+        if (i < 0) return;
+        i = k === 'Home' ? 0 : k === 'End' ? list.length - 1 : (i + (k === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
+        list[i].focus(); e.preventDefault();
+      });
+    }
+    tabbar.hidden = false;
+    const had = tabbar.contains(document.activeElement) && document.activeElement.dataset.tab;
+    tabbar.innerHTML = tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" ${k === active ? 'aria-current="page"' : ''} ${k === 'review' && !q ? 'disabled' : ''}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>${l}</button>`).join('');
+    if (had) { const t = tabbar.querySelector(`[data-tab=${had}]`); if (t && !t.disabled) t.focus(); }
+  }
+
+  // ---------- effects ----------
+  function confetti() {
+    if (reduced() || !document.body.animate) return;
+    const box = document.createElement('div');
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50';
+    const cols = ['#b94623', '#f2c230', '#6b8e3d', '#e2751f', '#5a9aa5'];
+    for (let i = 0; i < 28; i++) {
+      const p = document.createElement('i'), x = 50 + (Math.random() - .5) * 30, size = 6 + Math.random() * 6;
+      p.style.cssText = `position:absolute;left:${x}%;top:35%;width:${size}px;height:${size * 1.5}px;background:${cols[i % cols.length]};border-radius:2px`;
+      box.appendChild(p);
+      const dx = (Math.random() - .5) * 360, dy = -80 - Math.random() * 120;
+      p.animate([
+        { transform: 'translate(0,0) rotate(0)', opacity: 1 },
+        { transform: `translate(${dx / 2}px,${dy}px) rotate(${Math.random() * 360}deg)`, opacity: 1, offset: .4 },
+        { transform: `translate(${dx}px,${window.innerHeight * .6}px) rotate(${Math.random() * 720}deg)`, opacity: 0 }
+      ], { duration: 1100 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' });
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 1800);
+  }
+
+  function fxResult() {
+    const fb = $('.fb', app);
+    if (!fb) return;
+    const ok = fb.classList.contains('ok'), h = $('h3', fb);
+    fb.removeAttribute('role'); // announced via the persistent #live region
+    announce((ok ? 'Goed. ' : 'Niet juist. ') + (h ? h.textContent : ''));
+    if (reduced()) return;
+    const cls = ok ? 'bounce' : 'shake';
+    fb.classList.add(cls);
+    fb.addEventListener('animationend', () => fb.classList.remove(cls), { once: true });
+    if (ok) confetti();
+  }
+
+  function animateCharts() {
+    const arcs = app.querySelectorAll('.arc[data-v]'), bars = app.querySelectorAll('[data-h]'), hb = app.querySelectorAll('.hbar>i[data-w]');
+    if (!arcs.length && !bars.length && !hb.length) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      arcs.forEach(a => a.setAttribute('stroke-dasharray', a.dataset.v + ' 100'));
+      bars.forEach(b => b.style.setProperty('--h', b.dataset.h));
+      hb.forEach(b => { b.style.width = b.dataset.w; });
+    }));
+  }
+
+  let lastSig = '', lastSess = null;
+  function transition() {
+    const sig = (!S.profile || editing ? 'ob' : view || 'home') + '|' + (sess ? sess.i : '');
+    const changed = sig !== lastSig || sess !== lastSess;
+    lastSig = sig; lastSess = sess;
+    if (!changed || reduced()) return;
+    app.classList.remove('fx-in');
+    void app.offsetWidth;
+    app.classList.add('fx-in');
+  }
+
+  function setTheme(t) {
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    const cur = document.documentElement.getAttribute('data-theme');
+    const dark = cur ? cur === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    const b = $('#themeBtn');
+    b.setAttribute('aria-pressed', String(dark));
+    b.textContent = dark ? '🌙' : '☀️';
+    return dark;
   }
 
   function render() {
     header();
-    if (!S.profile || editing) renderOnboarding();
+    transition();
+    const inSession = !!sess, onboarding = !S.profile || editing;
+    renderTabs(!onboarding && !inSession && view !== 'manage', view === 'stats' ? 'stats' : 'home');
+    if (onboarding) renderOnboarding();
     else if (view === 'manage') { renderManage(); return; }
     else if (view === 'stats' && !sess) renderStats();
     else if (!sess) renderHome();
@@ -244,9 +375,23 @@
     window.scrollTo(0, 0);
   }
 
+  const COFFEE = '<svg class="hero-art" viewBox="0 0 64 64" aria-hidden="true"><path d="M12 26h34v10a14 14 0 0 1-14 14h-6a14 14 0 0 1-14-14z" fill="#fffaf0" stroke="#3a2a20" stroke-width="3"/><path d="M46 29h4a6 6 0 0 1 0 12h-5" fill="none" stroke="#3a2a20" stroke-width="3"/><path d="M20 26h18" stroke="#6b3a1f" stroke-width="5"/><path d="M22 18c-3-4 3-6 0-10M32 18c-3-4 3-6 0-10" fill="none" stroke="#b94623" stroke-width="2.5" stroke-linecap="round"/></svg>';
+  const VESPA = '<svg class="illus lg" viewBox="0 0 120 70" aria-hidden="true"><circle cx="26" cy="54" r="10" fill="#3a2a20"/><circle cx="96" cy="54" r="10" fill="#3a2a20"/><path d="M20 50c0-18 14-26 32-26h14c8 0 12 6 12 14v14H40z" fill="#5a9aa5"/><path d="M82 38l8-24h8" fill="none" stroke="#3a2a20" stroke-width="4" stroke-linecap="round"/><rect x="44" y="20" width="24" height="8" rx="4" fill="#b94623"/></svg>';
+  const LEMON = '<svg class="illus sm" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="36" rx="22" ry="16" transform="rotate(-20 32 36)" class="c-lemon"/><path class="c-leaf" d="M34 14c8-6 18-4 20 2-8 4-16 4-20-2z"/></svg>';
+
+  // One phrase per calendar day, stable across reloads.
+  function dailyPhrase() {
+    const pl = pool();
+    if (!pl.length) return null;
+    const d = today();
+    let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) >>> 0;
+    return pl[h % pl.length];
+  }
+
   function renderOnboarding(focusId) {
     const levelNames = { A1: 'Beginner', A2: 'Basis', B1: 'Gevorderd', B2: 'Hoger gevorderd' };
     app.innerHTML = `
+      ${VESPA}
       <h1 data-focus tabindex="-1">Benvenuto! 👋</h1>
       <p class="muted">Twee snelle keuzes en we beginnen. Je kunt ze altijd aanpassen.</p>
       <h2 id="lvl">Waar begin je?</h2>
@@ -263,9 +408,15 @@
 
   function renderHome() {
     const p = S.profile, doneToday = S.last === today(), q = S.queue.length;
+    const hp = dailyPhrase();
     app.innerHTML = `
       <h1 data-focus tabindex="-1">${doneToday ? 'Brava/o! Hai fatto la tua sessione.' : 'Ciao! Klaar voor vandaag?'}</h1>
       <p class="muted">${p.level} · ${FOCUSES[p.focus].label} · ongeveer 4 minuten</p>
+      <div class="home-grid">
+      ${hp ? `<section class="hero" aria-label="Zin van de dag"><div class="eyebrow">Zin van de dag</div>
+        <p class="it" lang="it">${esc(hp.it)}</p><div class="tr">${esc(tr(hp))}</div>
+        <div class="hero-actions">${waveBtn(hp.it, 'Beluister de zin van de dag')}</div>${COFFEE}</section>` : ''}
+      <div class="home-side">
       <div class="card">
         <p>${doneToday ? 'Vandaag is af – alles extra is bonus.' : 'Eén zin, twee vertalingen, één zinspuzzel en een paar werkwoorden.'}</p>
         <button class="btn block" data-act="daily">${doneToday ? 'Nog even oefenen' : 'Start de sessie van vandaag'}</button>
@@ -273,7 +424,7 @@
       <div class="row">
         <button class="btn ghost" data-act="verbs">Werkwoorden</button>
         <button class="btn ghost" data-act="review" ${q ? '' : 'disabled'}>Herhalen${q ? ` (${q})` : ''}</button>
-      </div>
+      </div></div></div>
       <p class="muted small">${q ? 'Gemiste zinnen en werkwoorden wachten hier op je – geen haast.' : 'Niets te herhalen. Mooi!'}
         ${seenCounts()}</p>
       <p class="small"><button class="chip" data-act="stats">📊 Mijn voortgang</button> <button class="chip" data-act="manage">Werkwoorden toevoegen</button> <button class="chip" data-act="settings">Niveau of focus wijzigen</button></p>
@@ -336,13 +487,14 @@
       days.push({ lbl: d.toLocaleDateString('nl-NL', { weekday: 'short' }), ok: e.ok, bad: e.bad });
     }
     const max = Math.max(1, ...days.map(d => d.ok + d.bad));
-    const bar = (a, b) => `<div class="col" title="${a} goed, ${b} fout"><span class="num">${a + b || ''}</span>
-      <div class="stack"><i class="bad" style="height:${b / max * 100}%"></i><i class="good" style="height:${a / max * 100}%"></i></div></div>`;
-    const kind = (label, t) => `<li><span>${label}</span><b>${t.n - t.w} goed · ${t.w} fout</b></li>`;
+    const bar = (d, i) => `<div class="vbar${i === 6 ? ' today' : ''}" title="${d.ok} goed, ${d.bad} fout"><i data-h="${(d.ok + d.bad) / max * 100}%" style="--h:0%"></i><span>${d.lbl}</span></div>`;
+    const kind = (label, t) => `<li style="flex-wrap:wrap;gap:8px"><span>${label}</span><b>${t.n - t.w} goed · ${t.w} fout</b>
+      <div class="hbar" style="flex-basis:100%" role="img" aria-label="${t.n ? Math.round((t.n - t.w) / t.n * 100) : 0}% goed"><i data-w="${t.n ? (t.n - t.w) / t.n * 100 : 0}%" style="width:0"></i></div></li>`;
+    const dsum = days.map(d => `${d.lbl}: ${d.ok + d.bad}`).join(', ');
     app.innerHTML = `<h1 data-focus tabindex="-1">Mijn voortgang 📊</h1>
       <div class="card">
         <div class="donut-wrap">
-          <div class="donut" role="img" aria-label="${pct}% goed" style="--p:${pct * 3.6}deg"><b>${pct}%</b></div>
+          <div class="donut-box" role="img" aria-label="${pct}% goed"><svg class="donut-svg" viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.9" pathLength="100"/><circle class="arc" cx="18" cy="18" r="15.9" pathLength="100" stroke-dasharray="0 100" data-v="${pct}"/></svg><span class="donut-val">${pct}%</span></div>
           <ul class="legend"><li><i class="dot good"></i>${good} goed</li><li><i class="dot bad"></i>${bad} fout</li><li class="muted">${n} antwoorden in totaal</li></ul>
         </div>
       </div>
@@ -352,8 +504,7 @@
         <div class="stat"><b>${Object.keys(shown).length}</b><span>verschillende vragen</span></div>
       </div>
       <div class="card"><h2 style="margin-top:0">Laatste 7 dagen</h2>
-        <div class="bars" role="img" aria-label="Antwoorden per dag, laatste 7 dagen">${days.map(d => bar(d.ok, d.bad)).join('')}</div>
-        <div class="bars lbls">${days.map(d => `<span>${d.lbl}</span>`).join('')}</div></div>
+        <div class="vbars" role="img" aria-label="Antwoorden per dag, laatste 7 dagen. ${dsum}">${days.map(bar).join('')}</div></div>
       <ul class="kinds">${kind('Zinnen', tot.p)}${kind('Werkwoorden', tot.v)}</ul>
       ${online ? '' : `<div class="card"><h2 style="margin-top:0">Back-up</h2>
         <p class="small muted">Bewaar je voortgang in een bestand, bijvoorbeeld voordat je je browsergegevens wist of van telefoon wisselt.</p>
@@ -362,6 +513,7 @@
         <input type="file" id="impfile" accept="application/json,.json" hidden>
         <p class="small" id="impmsg" role="status"></p></div>`}
       <p class="center"><button class="btn block" data-act="home">Terug naar start</button></p>`;
+    animateCharts();
   }
 
   function renderManage(msg) {
@@ -551,13 +703,15 @@
     S.sessions = (S.sessions || 0) + 1; save();
     header();
     const q = S.queue.length;
-    app.innerHTML = `<div class="big" aria-hidden="true">🍝</div>
+    app.innerHTML = `<div class="big" aria-hidden="true">${VESPA}</div>
       <h1 data-focus tabindex="-1" style="text-align:center">      ${sess.daily ? 'Bravo! Sessie voltooid.' : 'Goed gedaan!'}</h1>
             <p style="text-align:center" class="muted">${sess.missed ? `${sess.missed} ${sess.missed > 1 ? 'onderdelen' : 'onderdeel'} bewaard voor rustige herhaling.` : 'Alles goed – splendido!'}
             ${sess.daily && S.streak ? `<br>${S.streak} dagen op rij. A domani!` : ''}</p>
             <button class="btn block" data-act="home">Terug naar start</button>
             ${q ? `<div class="row"><button class="btn ghost block" data-act="review">Nu herhalen (${q})</button></div>` : ''}`;
+    const missed = sess.missed;
     sess = null;
+    if (!missed) confetti();
   }
 
   // ---------- events ----------
@@ -569,7 +723,7 @@
     const act = b.dataset.act;
     const s = sess && sess.steps[sess.i];
     switch (act) {
-      case 'speak': speak(b.dataset.text); break;
+      case 'speak': speak(b.dataset.text, b); break;
       case 'slow': slow = !slow; document.querySelectorAll('[data-act=slow]').forEach(x => x.setAttribute('aria-pressed', slow)); break;
       case 'lang': setLang(b.dataset.v, b); break;
       case 'ob-level': ob.level = b.dataset.v; renderOnboarding(b.id); break;
@@ -601,7 +755,7 @@
       case 'ocheck': {
         const built = s.picked.map(i => s.tiles[i].w).join(' ');
         s.result = { ok: strict(built) === strict(s.p.it) };
-        record(s, s.result.ok); drawOrder(); break;
+        record(s, s.result.ok); drawOrder(); fxResult(); break;
       }
     }
   });
@@ -635,14 +789,19 @@
     e.preventDefault();
     const s = sess && sess.steps[sess.i];
     const val = ($('#ans') || {}).value || '';
-    if (e.target.id === 'tform') { checkTranslate(s, val); translateView(s); }
-    if (e.target.id === 'vform') { checkVerb(s, val); verbView(s); }
+    if (e.target.id === 'tform') { checkTranslate(s, val); translateView(s); fxResult(); }
+    if (e.target.id === 'vform') { checkVerb(s, val); verbView(s); fxResult(); }
     if (e.target.id === 'mform') saveVerbs($('#vtext').value);
     const n = $('[data-act=next]'); if (n) n.focus();
   });
 
   $('#homeBtn').addEventListener('click', () => { sess = null; view = null; editing = false; render(); });
   $('#langBtn').addEventListener('click', () => { if (S.profile) setLang(S.profile.lang === 'en' ? 'nl' : 'en'); });
+  $('#themeBtn').addEventListener('click', () => {
+    const dark = setTheme(setTheme() ? 'light' : 'dark');
+    try { localStorage.setItem('ciaobella.theme', dark ? 'dark' : 'light'); } catch (e) {}
+  });
+  setTheme();
 
   if ('speechSynthesis' in window) speechSynthesis.getVoices();
   boot();

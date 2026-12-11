@@ -1,6 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#d0562f"/>
-  <rect x="0" y="0" width="171" height="40" fill="#677c2f"/>
-  <rect x="171" y="0" width="170" height="40" fill="#fff"/>
-  <text x="256" y="330" font-family="Georgia,serif" font-size="250" font-weight="700" font-style="italic" fill="#fffdf8" text-anchor="middle">CB</text>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d2582f"/><stop offset="1" stop-color="#8f3317"/></linearGradient>
+    <radialGradient id="glow" cx=".85" cy=".05" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
+  <rect x="96" y="388" width="107" height="16" rx="8" fill="#5a6e26"/>
+  <rect x="203" y="388" width="106" height="16" fill="#fffaf0"/>
+  <rect x="309" y="388" width="107" height="16" rx="8" fill="#e2a73b"/>
+  <text x="256" y="330" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif" font-size="250" font-weight="700" font-style="italic" fill="#fffaf0" text-anchor="middle">CB</text>
+  <g transform="translate(392 108) rotate(25)">
+    <ellipse rx="44" ry="32" fill="#f2c230"/><ellipse rx="44" ry="32" fill="none" stroke="#c99a12" stroke-width="5"/>
+    <path d="M-10 -30c8-14 26-18 38-10-6 14-22 22-38 10z" fill="#9db55a"/>
+  </g>
 </svg>

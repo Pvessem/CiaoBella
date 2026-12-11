@@ -4,7 +4,16 @@ using Microsoft.Data.Sqlite;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://localhost:5080");
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 var app = builder.Build();
+
+app.UseExceptionHandler(errApp => errApp.Run(async ctx =>
+{
+    ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    ctx.Response.ContentType = "application/json";
+    await ctx.Response.WriteAsync("{\"error\":\"Internal server error\"}");
+}));
+app.UseResponseCompression();
 
 var cs = "Data Source=" + Path.Combine(app.Environment.ContentRootPath, "ciaobella.db");
 
@@ -176,7 +185,64 @@ app.MapDelete("/api/shown", () =>
     return Results.NoContent();
 });
 
+// Read-only summary derived from the existing tables, for charts.
+app.MapGet("/api/stats", () =>
+{
+    using var c = Open();
+    var byKind = new JsonObject();
+    var perDay = new JsonObject();
+    long total = 0, wrong = 0;
+    using (var cmd = c.CreateCommand())
+    {
+        cmd.CommandText = "SELECT kind, COUNT(*), COALESCE(SUM(times),0), COALESCE(SUM(wrong),0) FROM shown GROUP BY kind ORDER BY kind";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            byKind[r.GetString(0)] = new JsonObject { ["items"] = r.GetInt64(1), ["times"] = r.GetInt64(2), ["wrong"] = r.GetInt64(3) };
+            total += r.GetInt64(2);
+            wrong += r.GetInt64(3);
+        }
+    }
+    using (var cmd = c.CreateCommand())
+    {
+        cmd.CommandText = "SELECT substr(last_shown,1,10), COUNT(*) FROM shown GROUP BY 1 ORDER BY 1";
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) perDay[r.GetString(0)] = r.GetInt64(1);
+    }
+    var top = new JsonArray();
+    using (var cmd = c.CreateCommand())
+    {
+        cmd.CommandText = "SELECT key, kind, times, wrong FROM shown WHERE wrong > 0 ORDER BY wrong DESC, times DESC, key LIMIT 10";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            top.Add(new JsonObject { ["key"] = r.GetString(0), ["kind"] = r.GetString(1), ["times"] = r.GetInt32(2), ["wrong"] = r.GetInt32(3) });
+    }
+    return Json(new JsonObject
+    {
+        ["verbs"] = Scalar(c, "SELECT COUNT(*) FROM verbs"),
+        ["phrases"] = Scalar(c, "SELECT COUNT(*) FROM phrases"),
+        ["shownItems"] = Scalar(c, "SELECT COUNT(*) FROM shown"),
+        ["totalShown"] = total,
+        ["totalWrong"] = wrong,
+        ["byKind"] = byKind,
+        ["itemsPerLastShownDay"] = perDay,
+        ["mostWrong"] = top
+    }.ToJsonString());
+});
+
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // no-cache = always revalidate via ETag, so index.html, the service worker and
+    // unversioned app files update immediately; only the icon is cached outright.
+    OnPrepareResponse = ctx =>
+    {
+        var name = ctx.File.Name.ToLowerInvariant();
+        ctx.Context.Response.Headers.CacheControl =
+            name.EndsWith(".svg") || name.EndsWith(".png") || name.EndsWith(".ico")
+                ? "public, max-age=86400"
+                : "no-cache";
+    }
+});
 
 app.Run();

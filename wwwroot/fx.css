@@ -1,0 +1,51 @@
+/* Frontend-2: motion, layout and a11y additions on top of styles.css / theme.css */
+
+.fx-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* visible keyboard focus everywhere */
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,.tab:focus-visible,.wave-btn:focus-visible{
+  outline:3px solid var(--focus);outline-offset:3px}
+main:focus{outline:none}
+
+/* screen transition */
+.fx-in{animation:fxIn .32s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fxIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* chart growth */
+.vbar>i{transition:height .7s cubic-bezier(.2,.8,.2,1)}
+
+/* hero: keep text clear of the cup illustration */
+.hero .it,.hero .tr{max-width:calc(100% - 96px)}
+.tabbar[hidden]{display:none}
+.tab:disabled{opacity:.45;cursor:default}
+.tab{transition:background .15s,color .15s}
+.tab:active{transform:scale(.95)}
+.tile,.opt,.btn,.chip{transition:transform .12s}
+.tile:active:not(:disabled){transform:scale(.94)}
+#themeBtn{min-width:44px}
+
+/* tablet */
+@media (min-width:768px){
+  body{font-size:19px}
+  .top,main{max-width:760px}
+  .top{padding-left:24px;padding-right:24px}
+  main{padding-left:28px;padding-right:28px}
+  .hero{padding:34px 32px 30px}
+  .hero .it{font-size:2.4rem}
+  .hero .hero-art{width:150px}
+  .hero .it,.hero .tr{max-width:calc(100% - 130px)}
+  .tabbar{left:50%;right:auto;width:min(560px,100%);transform:translateX(-50%);border-radius:22px 22px 0 0;border:1px solid var(--line);border-bottom:0}
+  .tab{max-width:150px;font-size:.82rem}
+  .vbars{height:170px}
+  .tiles-row{gap:16px}
+}
+
+/* desktop */
+@media (min-width:1280px){
+  body{font-size:20px}
+  .top,main{max-width:1040px}
+  .home-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;align-items:start}
+  .home-grid .hero{margin-top:0}
+  .home-side{display:flex;flex-direction:column;gap:6px}
+  .hero .it{font-size:2.8rem}
+}

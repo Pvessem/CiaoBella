@@ -1,0 +1,51 @@
+/* Trattoria Moderna design tokens. Imported by styles.css (works offline and from file://). */
+:root{
+  color-scheme:light;
+  --cream:#f7ead2; --cream2:#efd7ab; --card:#fffaf0; --surface:#ffffff; --ink:#2a1f19; --muted:#6a5a4d;
+  --terra:#b94623; --terra-d:#8f3317; --terra-l:#fae0d0; --terra-hi:#d2582f;
+  --olive:#5a6e26; --olive-d:#44541a; --olive-l:#e6edc9;
+  --gold:#e2a73b; --gold-d:#7a5410; --gold-l:#fbecc4;
+  --line:#e6d0a8; --bad:#a82f20; --bad-l:#fadcd3; --bad-line:#e3a597;
+  --on-terra:#ffffff; --on-olive:#ffffff; --focus:#1f5fcf;
+  --r:22px; --r-sm:14px;
+  --font-display:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua","Source Serif Pro",Georgia,"Times New Roman",serif;
+  --font-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --shadow:0 1px 2px rgba(90,45,15,.10),0 6px 14px -6px rgba(90,45,15,.22),0 22px 40px -22px rgba(90,45,15,.38);
+  --shadow-lg:0 2px 4px rgba(90,45,15,.12),0 14px 28px -10px rgba(90,45,15,.30),0 36px 60px -28px rgba(90,45,15,.45);
+  --glass:rgba(255,250,240,.78); --glass-line:rgba(255,255,255,.7);
+  --body-glow1:rgba(185,70,35,.18); --body-glow2:rgba(90,110,38,.20);
+  --grain-opacity:.055; --tab-bg:rgba(255,250,240,.88);
+  --flag-white:#ffffff;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --cream:#1b1411; --cream2:#120d0b; --card:#2a1f1a; --surface:#352821; --ink:#f6ead9; --muted:#c7b6a3;
+    --terra:#ec7e57; --terra-d:#f4a283; --terra-l:#46291f; --terra-hi:#f39066;
+    --olive:#a3bb5e; --olive-d:#c3d98a; --olive-l:#2d351f;
+    --gold:#f0bd5a; --gold-d:#f3cf85; --gold-l:#41331a;
+    --line:#4b392e; --bad:#ff907e; --bad-l:#44211c; --bad-line:#8f4a3f;
+    --on-terra:#1b1411; --on-olive:#1b1411; --focus:#8db8ff;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 18px -8px rgba(0,0,0,.6),0 24px 44px -24px rgba(0,0,0,.7);
+    --shadow-lg:0 2px 4px rgba(0,0,0,.5),0 16px 30px -10px rgba(0,0,0,.7),0 40px 64px -28px rgba(0,0,0,.8);
+    --glass:rgba(42,31,26,.72); --glass-line:rgba(255,255,255,.08);
+    --body-glow1:rgba(236,126,87,.16); --body-glow2:rgba(163,187,94,.12);
+    --grain-opacity:.09; --tab-bg:rgba(34,25,21,.9);
+    --flag-white:#f6ead9;
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --cream:#1b1411; --cream2:#120d0b; --card:#2a1f1a; --surface:#352821; --ink:#f6ead9; --muted:#c7b6a3;
+  --terra:#ec7e57; --terra-d:#f4a283; --terra-l:#46291f; --terra-hi:#f39066;
+  --olive:#a3bb5e; --olive-d:#c3d98a; --olive-l:#2d351f;
+  --gold:#f0bd5a; --gold-d:#f3cf85; --gold-l:#41331a;
+  --line:#4b392e; --bad:#ff907e; --bad-l:#44211c; --bad-line:#8f4a3f;
+  --on-terra:#1b1411; --on-olive:#1b1411; --focus:#8db8ff;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 18px -8px rgba(0,0,0,.6),0 24px 44px -24px rgba(0,0,0,.7);
+  --shadow-lg:0 2px 4px rgba(0,0,0,.5),0 16px 30px -10px rgba(0,0,0,.7),0 40px 64px -28px rgba(0,0,0,.8);
+  --glass:rgba(42,31,26,.72); --glass-line:rgba(255,255,255,.08);
+  --body-glow1:rgba(236,126,87,.16); --body-glow2:rgba(163,187,94,.12);
+  --grain-opacity:.09; --tab-bg:rgba(34,25,21,.9);
+  --flag-white:#f6ead9;
+}
