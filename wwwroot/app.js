@@ -1,0 +1,577 @@
+﻿(function () {
+  'use strict';
+  const KEY = 'ciaobella.v1';
+  const app = document.getElementById('app');
+  const $ = (s, r) => (r || document).querySelector(s);
+
+  // ---------- state ----------
+  let S = load();
+  let sess = null;          // active session
+  let ob = { level: null, focus: null };
+  let editing = false, view = null;
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && typeof s === 'object') return Object.assign({ profile: null, queue: [], streak: 0, last: null }, s);
+    } catch (e) {}
+    return { profile: null, queue: [], streak: 0, last: null };
+  }
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    if (online) api('/api/state', 'PUT', S);
+  };
+
+  // ---------- server (SQLite) with offline fallback ----------
+  const SHOWN_KEY = 'ciaobella.shown.v1';
+  let online = false, phrases = SEED_PHRASES.slice(), verbs = SEED_VERBS.slice(), shown = {};
+
+  async function api(path, method, body) {
+    try {
+      const r = await fetch(path, {
+        method: method || 'GET',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (!r.ok) return undefined;
+      return r.status === 204 ? null : await r.json();
+    } catch (e) { return undefined; }
+  }
+
+  function markShown(key, kind, ok) {
+    const e = shown[key] || (shown[key] = { times: 0, wrong: 0 });
+    e.times++; if (!ok) e.wrong++;
+    e.last = new Date().toISOString();
+    if (online) api('/api/shown', 'POST', { key, kind, ok });
+    else { try { localStorage.setItem(SHOWN_KEY, JSON.stringify(shown)); } catch (x) {} }
+  }
+
+  async function loadContent() {
+    let v = await api('/api/verbs'), p = await api('/api/phrases');
+    if (!v || !v.length || !p || !p.length) {
+      await api('/api/seed', 'POST', { verbs: SEED_VERBS, phrases: SEED_PHRASES });
+      v = await api('/api/verbs'); p = await api('/api/phrases');
+    }
+    if (v && v.length) verbs = v;
+    if (p && p.length) phrases = p;
+  }
+
+  async function boot() {
+    app.innerHTML = '<p class="muted">Loading…</p>';
+    const st = await api('/api/state');
+    if (st !== undefined) {
+      online = true;
+      if (st && st.profile !== undefined) S = Object.assign({ profile: null, queue: [], streak: 0, last: null }, st);
+      else if (S.profile) save(); // migrate progress saved before the server existed
+      await loadContent();
+      (await api('/api/shown') || []).forEach(x => { shown[x.key] = { times: x.times, wrong: x.wrong, last: x.last }; });
+    } else {
+      try { shown = JSON.parse(localStorage.getItem(SHOWN_KEY)) || {}; } catch (e) {}
+    }
+    render();
+  }
+
+  // ---------- conjugation rules ----------
+  const join = (stem, end) => (stem.slice(-1) === 'i' && end[0] === 'i') ? stem + end.slice(1) : stem + end;
+  const AUX_HAVE = ['ho', 'hai', 'ha', 'abbiamo', 'avete', 'hanno'];
+  const AUX_BE = ['sono', 'sei', 'è', 'siamo', 'siete', 'sono'];
+
+  // Six forms (io, tu, lui/lei, noi, voi, loro) for a verb in a tense.
+  function conj(v, t) {
+    if (v.forms && v.forms[t]) return v.forms[t].split(',');
+    const end = v.inf.slice(-3), stem = v.inf.slice(0, -3);
+    const th = end === 'are' ? 'a' : end === 'ere' ? 'e' : 'i';
+    if (t === 'presente') {
+      if (end === 'are') {
+        const h = /[cg]$/.test(stem) ? 'h' : '';
+        return [join(stem, 'o'), join(stem + h, 'i'), join(stem, 'a'), join(stem + h, 'iamo'), join(stem, 'ate'), join(stem, 'ano')];
+      }
+      if (end === 'ere') return ['o', 'i', 'e', 'iamo', 'ete', 'ono'].map(e => join(stem, e));
+      return (v.isc ? ['isco', 'isci', 'isce', 'iamo', 'ite', 'iscono'] : ['o', 'i', 'e', 'iamo', 'ite', 'ono']).map(e => join(stem, e));
+    }
+    if (t === 'imperfetto') return ['vo', 'vi', 'va', 'vamo', 'vate', 'vano'].map(e => stem + th + e);
+    if (t === 'futuro' || t === 'condizionale') {
+      let s = stem;
+      if (end === 'are') {
+        if (/[cg]$/.test(s)) s += 'h'; else if (/[cg]i$/.test(s)) s = s.slice(0, -1);
+      }
+      const base = s + (end === 'ire' ? 'i' : 'e');
+      const endings = t === 'futuro' ? ['rò', 'rai', 'rà', 'remo', 'rete', 'ranno'] : ['rei', 'resti', 'rebbe', 'remmo', 'reste', 'rebbero'];
+      return endings.map(e => base + e);
+    }
+    // passato prossimo
+    const pp = v.pp || stem + (end === 'are' ? 'ato' : end === 'ere' ? 'uto' : 'ito');
+    if (v.aux === 'essere') {
+      const pl = pp.replace(/o$/, 'i');
+      return AUX_BE.map((a, i) => a + ' ' + (i < 3 ? pp : pl));
+    }
+    return AUX_HAVE.map(a => a + ' ' + pp);
+  }
+
+  // Accepted spellings: verbs with «essere» also take feminine participles (stata, andate…).
+  function accepted(v, t, i) {
+    const f = conj(v, t)[i], out = [f];
+    if (t === 'passato' && v.aux === 'essere') out.push(f.replace(/o$/, 'a').replace(/i$/, 'e'));
+    return out;
+  }
+
+  const dayStr = d => d.toLocaleDateString('sv');
+  const today = () => dayStr(new Date());
+  const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayStr(d); };
+  const streakActive = () => S.last === today() || S.last === yesterday();
+
+  function markToday() {
+    if (S.last === today()) return;
+    S.streak = S.last === yesterday() ? S.streak + 1 : 1;
+    S.last = today();
+    save();
+  }
+
+  // ---------- helpers ----------
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const lv = l => LEVELS.indexOf(l);
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const norm = s => s.toLowerCase().replace(/[’‘`]/g, "'").normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const strict = s => s.toLowerCase().replace(/[’‘`]/g, "'").replace(/[.!?,;:]/g, '').replace(/\s+/g, ' ').trim();
+  const tr = p => p[S.profile.lang] || p.en;
+  const phraseById = id => phrases.find(p => p.id === id);
+  const verbByInf = inf => verbs.find(v => v.inf === inf);
+
+  // ---------- queue ----------
+  const addQ = k => { if (S.queue.indexOf(k) < 0) S.queue.push(k); save(); };
+  const delQ = k => { S.queue = S.queue.filter(x => x !== k); save(); };
+
+  // ---------- speech ----------
+  let slow = false;
+  function speak(text) {
+    if (!('speechSynthesis' in window)) { alert('Audio is not supported in this browser.'); return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'it-IT';
+    u.rate = slow ? 0.55 : 0.95;
+    const v = speechSynthesis.getVoices().find(x => x.lang && x.lang.replace('_', '-').toLowerCase() === 'it-it');
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  }
+  const audioBar = text => `<div class="row" role="group" aria-label="Audio">
+    <button class="btn ghost" data-act="speak" data-text="${esc(text)}">🔊 Listen</button>
+    <button class="chip" data-act="slow" aria-pressed="${slow}">🐢 Slow</button></div>`;
+
+  // ---------- session building ----------
+  // Unseen questions first, then the ones shown longest ago.
+  const seenScore = key => shown[key] ? Date.parse(shown[key].last) || 1 : Math.random();
+
+  function pool() {
+    const L = lv(S.profile.level);
+    return phrases.filter(p => lv(p.level) <= L && lv(p.level) >= L - 1);
+  }
+  function pickPhrases(n) {
+    const f = S.profile.focus;
+    const all = pool().map(p => ({ p, unseen: shown['p:' + p.id] ? 1 : 0, foc: p.focus === f ? 0 : 1, t: seenScore('p:' + p.id) }))
+      .sort((a, b) => a.unseen - b.unseen || a.foc - b.foc || a.t - b.t).map(x => x.p);
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(all[i % all.length]);
+    return out;
+  }
+  const verbKey = s => `v:${s.inf}|${s.tense}|${s.pi}`;
+
+  // Every (verb, tense, person) combination is a possible question; prefer ones not shown yet.
+  function pickVerbs(n) {
+    const L = lv(S.profile.level);
+    const vs = verbs.filter(v => lv(v.level) <= L);
+    const ts = Object.keys(TENSES).filter(t => lv(TENSES[t].level) <= L);
+    const cands = [];
+    vs.forEach(v => ts.forEach(t => PRONOUNS.forEach((_, pi) => {
+      const s = { k: 'verb', inf: v.inf, tense: t, pi };
+      cands.push({ s, score: seenScore(verbKey(s)) });
+    })));
+    cands.sort((a, b) => a.score - b.score);
+    const out = [], used = {};
+    cands.forEach(x => { if (out.length < n && !used[x.s.inf]) { used[x.s.inf] = 1; out.push(x.s); } });
+    cands.forEach(x => { if (out.length < n && out.indexOf(x.s) < 0) out.push(x.s); });
+    return out;
+  }
+  const stepKey = s => s.k === 'verb' ? verbKey(s) : 'p:' + s.p.id;
+  function queueStep(k) {
+    if (k.startsWith('p:')) { const p = phraseById(+k.slice(2)); return p && { k: 'translate', p, review: true }; }
+    const [inf, tense, pi] = k.slice(2).split('|');
+    return verbByInf(inf) && { k: 'verb', inf, tense, pi: +pi, review: true };
+  }
+  function dueSteps(n) { return S.queue.slice(0, n).map(queueStep).filter(Boolean); }
+
+  function startDaily() {
+    const [a, b, c] = pickPhrases(3);
+    const nVerbs = S.profile.focus === 'grammar' ? 6 : 4;
+    const steps = [{ k: 'lesson', p: a }];
+    dueSteps(2).forEach(s => steps.push(s));
+    steps.push({ k: 'translate', p: a }, { k: 'translate', p: b }, { k: 'order', p: c });
+    pickVerbs(nVerbs).forEach(v => steps.push(v));
+    sess = { steps, i: 0, missed: 0, daily: true };
+    render();
+  }
+  function startReview() {
+    const steps = dueSteps(8);
+    if (!steps.length) return render();
+    sess = { steps, i: 0, missed: 0, daily: false };
+    render();
+  }
+  function startVerbs() {
+    sess = { steps: pickVerbs(6), i: 0, missed: 0, daily: false, verbsOnly: true };
+    render();
+  }
+
+  // ---------- rendering ----------
+  function header() {
+    const lb = $('#langBtn');
+    lb.hidden = !S.profile;
+    if (S.profile) lb.textContent = S.profile.lang.toUpperCase();
+    const st = $('#streak');
+    st.textContent = S.profile && streakActive() && S.streak ? `🔥 ${S.streak}-day streak` : '';
+  }
+
+  function render() {
+    header();
+    if (!S.profile || editing) renderOnboarding();
+    else if (view === 'manage') { renderManage(); return; }
+    else if (!sess) renderHome();
+    else if (sess.i >= sess.steps.length) renderDone();
+    else renderStep(sess.steps[sess.i]);
+    const f = $('[data-focus]', app);
+    if (f) f.focus({ preventScroll: false });
+    window.scrollTo(0, 0);
+  }
+
+  function renderOnboarding(focusId) {
+    const levelNames = { A1: 'Beginner', A2: 'Elementary', B1: 'Intermediate', B2: 'Upper-intermediate' };
+    app.innerHTML = `
+      <h1 data-focus tabindex="-1">Benvenuto! 👋</h1>
+      <p class="muted">Two quick choices and we're off. You can change them any time.</p>
+      <h2 id="lvl">Where are you starting?</h2>
+      <div class="opts" role="group" aria-labelledby="lvl">
+        ${LEVELS.map(l => `<button class="opt" id="ob-l-${l}" data-act="ob-level" data-v="${l}" aria-pressed="${ob.level === l}"><b>${l}</b><span>${levelNames[l]}</span></button>`).join('')}
+      </div>
+      <h2 id="foc">What do you want to focus on?</h2>
+      <div class="opts" role="group" aria-labelledby="foc">
+        ${Object.keys(FOCUSES).map(k => `<button class="opt" id="ob-f-${k}" data-act="ob-focus" data-v="${k}" aria-pressed="${ob.focus === k}"><b>${FOCUSES[k].label}</b><span>${FOCUSES[k].desc}</span></button>`).join('')}
+      </div>
+      <button class="btn block" data-act="ob-start" ${ob.level && ob.focus ? '' : 'disabled'}>Let's go</button>`;
+    if (focusId) { const e = document.getElementById(focusId); if (e) e.focus(); }
+  }
+
+  function renderHome() {
+    const p = S.profile, doneToday = S.last === today(), q = S.queue.length;
+    app.innerHTML = `
+      <h1 data-focus tabindex="-1">${doneToday ? 'Brava/o! Hai fatto la tua sessione.' : 'Ciao! Ready for today?'}</h1>
+      <p class="muted">${p.level} · ${FOCUSES[p.focus].label} · about 4 minutes</p>
+      <div class="card">
+        <p>${doneToday ? 'Today is done – anything more is a bonus.' : 'One phrase, two translations, one sentence puzzle and a few verbs.'}</p>
+        <button class="btn block" data-act="daily">${doneToday ? 'Practise again' : "Start today's session"}</button>
+      </div>
+      <div class="row">
+        <button class="btn ghost" data-act="verbs">Verb practice</button>
+        <button class="btn ghost" data-act="review" ${q ? '' : 'disabled'}>Review${q ? ` (${q})` : ''}</button>
+      </div>
+      <p class="muted small">${q ? 'Phrases and verbs you missed wait here – no rush.' : 'Nothing to review. Lovely.'}
+        ${seenCounts()}</p>
+      <p class="small"><button class="chip" data-act="manage">Add verbs</button> <button class="chip" data-act="settings">Change level or focus</button></p>
+      <p class="small muted">${online ? 'Progress is saved in the database.' : 'Offline mode: progress is saved in this browser only (start the server to use the database).'}</p>
+      <p class="small muted">Verb help: <a href="https://coniugazione.reverso.net/coniugazione-italiano.html" target="_blank" rel="noopener">Reverso Coniugazione</a></p>`;
+  }
+
+  function seenCounts() {
+    const keys = Object.keys(shown);
+    const pv = keys.filter(k => k[0] === 'p').length, vv = keys.filter(k => k[0] === 'v').length;
+    return pv + vv ? `<br>Seen so far: ${pv} phrase${pv === 1 ? '' : 's'}, ${vv} verb question${vv === 1 ? '' : 's'}.` : '';
+  }
+
+  // ---------- add verbs ----------
+  function parseVerbs(text) {
+    const out = [], errors = [];
+    text.split('\n').map(l => l.trim()).filter(Boolean).forEach(line => {
+      const [inf, en, nl, level, ...flags] = line.split(';').map(x => x.trim());
+      if (!/^[a-zàèéìòù]+(are|ere|ire|rre)$/i.test(inf || '')) { errors.push(`“${line}”: not an infinitive`); return; }
+      const v = { inf: inf.toLowerCase(), en: en || '', nl: nl || '', level: LEVELS.indexOf(level) >= 0 ? level : 'B1' };
+      flags.forEach(f => {
+        const [k, val] = f.split('=');
+        if (f === 'isc') v.isc = true;
+        else if (f === 'essere') v.aux = 'essere';
+        else if (k === 'pp' && val) v.pp = val.trim();
+        else if (TENSES[k] && val && val.split(',').length === 6) (v.forms = v.forms || {})[k] = val.split(',').map(x => x.trim()).join(',');
+        else errors.push(`“${inf}”: ignored “${f}”`);
+      });
+      out.push(v);
+    });
+    return { out, errors };
+  }
+
+  async function saveVerbs(text) {
+    const { out, errors } = parseVerbs(text);
+    let msg = errors.map(e => `<p class="small">⚠ ${esc(e)}</p>`).join('');
+    if (out.length) {
+      if (!online) msg += '<p>Start the server to save verbs in the database.</p>';
+      else if (await api('/api/verbs', 'POST', out) === undefined) msg += '<p>Could not save – is the server running?</p>';
+      else {
+        await loadContent();
+        msg += `<div class="fb ok" role="status"><h3>Saved ${out.length} verb${out.length > 1 ? 's' : ''}.</h3>
+          <p class="small">Forms are generated from rules – check irregular verbs against Reverso:</p>
+          <ul>${out.map(v => `<li><b>${esc(v.inf)}</b>: ${esc(conj(v, 'presente').join(', '))}
+            – <a href="${reversoUrl(v.inf)}" target="_blank" rel="noopener">check on Reverso ↗</a></li>`).join('')}</ul></div>`;
+      }
+    }
+    renderManage(msg);
+  }
+
+  function renderManage(msg) {
+    app.innerHTML = `<h1 data-focus tabindex="-1">Add verbs</h1>
+      <p class="muted">Look a verb up on <a href="https://coniugazione.reverso.net/coniugazione-italiano.html" target="_blank" rel="noopener">Reverso Coniugazione</a>, then add it here. One verb per line:</p>
+      <p class="small"><code>infinitive; English; Dutch; level; flags…</code></p>
+      <p class="small muted">Regular verbs need no flags. Optional flags: <code>isc</code> (capisco-type), <code>essere</code>, <code>pp=letto</code>,
+        or a whole tense such as <code>presente=dico,dici,dice,diciamo,dite,dicono</code>.</p>
+      <form id="mform">
+        <label for="vtext" class="small muted">Verbs</label>
+        <textarea id="vtext" rows="6" style="width:100%;font:inherit;padding:10px;border:2px solid var(--line);border-radius:14px" placeholder="lavorare; to work; werken; A1&#10;dire; to say; zeggen; A2; pp=detto"></textarea>
+        <div class="row"><button class="btn block" type="submit">Save verbs</button></div>
+      </form>${msg || ''}
+      <p class="small muted">${verbs.length} verbs available · <button class="chip" data-act="home">Back</button></p>`;
+    const f = $('[data-focus]', app); if (f) f.focus();
+  }
+
+  function progress() {
+    const pct = Math.round(sess.i / sess.steps.length * 100);
+    return `<div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Session progress"><i style="width:${pct}%"></i></div>`;
+  }
+  const nextBtn = (label) => `<button class="btn block" data-act="next" data-focus>${label || 'Continue'}</button>`;
+  const quit = `<p class="center"><button class="chip" data-act="home">Finish for now</button></p>`;
+  const accents = `<div class="accents" role="group" aria-label="Accented letters">${['à', 'è', 'é', 'ì', 'ò', 'ù'].map(c => `<button type="button" data-act="acc" data-c="${c}" aria-label="insert ${c}">${c}</button>`).join('')}</div>`;
+
+  function renderStep(s) {
+    ({ lesson: lessonView, translate: translateView, order: orderView, verb: verbView })[s.k](s);
+  }
+
+  function langChips() {
+    return `<span role="group" aria-label="Translation language">
+      <button class="chip" data-act="lang" data-v="en" aria-pressed="${S.profile.lang === 'en'}">EN</button>
+      <button class="chip" data-act="lang" data-v="nl" aria-pressed="${S.profile.lang === 'nl'}">NL</button></span>`;
+  }
+
+  function lessonView(s) {
+    const p = s.p;
+    app.innerHTML = `${progress()}<div class="step-label">Today's phrase</div>
+      <div class="card">
+        <p class="it" lang="it" data-focus tabindex="-1">${esc(p.it)}</p>
+        ${audioBar(p.it)}
+        <p class="tr">${esc(tr(p))}</p>${langChips()}
+        <div class="note"><b>Good to know:</b> ${esc(p.note)}</div>
+        <p class="small muted">A more natural way to say it: <i lang="it">${esc(p.alt)}</i>
+          <button class="chip" data-act="speak" data-text="${esc(p.alt)}" aria-label="Listen to alternative">🔊</button></p>
+      </div>${nextBtn("Got it – let's practise")}${quit}`;
+    speakSoon(p.it);
+  }
+  function speakSoon() {} // audio only on user action (browser autoplay rules)
+
+  function translateView(s) {
+    const p = s.p, r = s.result;
+    app.innerHTML = `${progress()}<div class="step-label">${s.review ? 'Review · ' : ''}Translate into Italian</div>
+      <div class="card"><p class="it" ${r ? '' : 'data-focus tabindex="-1"'}>${esc(tr(p))}</p>${langChips()}</div>
+      ${r ? feedbackTranslate(s) : `
+      <form id="tform" autocomplete="off">
+        <label for="ans" class="small muted">Your Italian</label>
+        <input type="text" id="ans" lang="it" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        ${accents}
+        <div class="row"><button class="btn block" type="submit">Check</button></div>
+        <div class="row"><button type="button" class="chip" data-act="hint">Show first words</button><span class="small muted" id="hint" aria-live="polite"></span></div>
+      </form>`}${quit}`;
+    if (!r) $('#ans').focus();
+  }
+
+  function diffWords(ans, target) {
+    const t = norm(target).split(' '), a = norm(ans).split(' ').filter(Boolean);
+    return { missing: t.filter(w => a.indexOf(w) < 0), extra: a.filter(w => t.indexOf(w) < 0) };
+  }
+
+  function checkTranslate(s, ans) {
+    const p = s.p, targets = [p.it, p.alt];
+    const na = norm(ans);
+    const hit = targets.find(t => norm(t) === na);
+    if (hit) {
+      s.result = { ok: true, accentSlip: strict(hit) !== strict(ans), usedAlt: hit === p.alt && hit !== p.it, ans };
+    } else {
+      const d = targets.map(t => diffWords(ans, t)).sort((x, y) => (x.missing.length + x.extra.length) - (y.missing.length + y.extra.length))[0];
+      s.result = { ok: false, ans, d, close: d.missing.length + d.extra.length <= 2 };
+    }
+    record(s, s.result.ok);
+  }
+
+  function feedbackTranslate(s) {
+    const p = s.p, r = s.result;
+    if (r.ok) return `<div class="fb ok" role="status"><h3>Perfetto! 🎉</h3>
+      ${r.accentSlip ? '<p>Mind the accents – Italian spelling uses them to mark stress and meaning (e.g. «è» is "is", «e» is "and").</p>' : ''}
+      <p>Model sentence: <b lang="it">${esc(p.it)}</b></p>
+      <p class="small">Natural alternative: <i lang="it">${esc(p.alt)}</i></p></div>
+      ${audioBar(p.it)}${nextBtn()}`;
+    const bits = [];
+    if (r.d.missing.length) bits.push(`Missing: ${r.d.missing.map(w => `<mark>${esc(w)}</mark>`).join(' ')}`);
+    if (r.d.extra.length) bits.push(`Not needed / different: ${r.d.extra.map(w => `<mark>${esc(w)}</mark>`).join(' ')}`);
+    return `<div class="fb no" role="status"><h3>${r.close ? 'So close!' : 'Not quite – that\'s how we learn.'}</h3>
+      <p>You wrote: <i>${esc(r.ans || '(nothing)')}</i></p>
+      <p>Correct: <b lang="it">${esc(p.it)}</b></p>
+      <p class="small">Natural alternative: <i lang="it">${esc(p.alt)}</i></p>
+      <ul>${bits.map(b => `<li>${b}</li>`).join('')}</ul>
+      <p class="small"><b>Why:</b> ${esc(p.note)}</p>
+      <p class="small muted">We'll bring this one back later.</p></div>
+      ${audioBar(p.it)}${nextBtn()}`;
+  }
+
+  // --- ordering ---
+  function orderView(s) {
+    const p = s.p;
+    if (!s.tiles) {
+      const words = p.it.split(' ');
+      s.tiles = shuffle(words.map((w, i) => ({ w, i })));
+      if (s.tiles.map(t => t.w).join(' ') === p.it) s.tiles.reverse();
+      s.picked = [];
+    }
+    app.innerHTML = `${progress()}<div class="step-label">Put the words in order</div>
+      <div class="card"><p class="it" data-focus tabindex="-1">${esc(tr(p))}</p>${langChips()}</div>
+      <div id="otray" class="tray" aria-label="Your sentence" aria-live="polite"></div>
+      <div id="obank" class="tray" style="border-style:solid" aria-label="Word bank"></div>
+      <div id="oact"></div>${quit}`;
+    drawOrder();
+  }
+  function drawOrder(focusSel) {
+    const s = sess.steps[sess.i], p = s.p, r = s.result;
+    $('#otray').innerHTML = s.picked.map((ti, n) => `<button class="tile" data-act="unpick" data-n="${n}" ${r ? 'disabled' : ''}>${esc(s.tiles[ti].w)}</button>`).join('');
+    $('#obank').innerHTML = s.tiles.map((t, ti) => `<button class="tile ${s.picked.indexOf(ti) >= 0 ? 'used' : ''}" id="tile${ti}" data-act="pick" data-ti="${ti}" ${s.picked.indexOf(ti) >= 0 || r ? 'tabindex="-1" disabled' : ''}>${esc(t.w)}</button>`).join('');
+    if (!r) {
+      $('#oact').innerHTML = `<div class="row"><button class="btn block" data-act="ocheck" ${s.picked.length === s.tiles.length ? '' : 'disabled'}>Check</button></div>`;
+    } else if (r.ok) {
+      $('#oact').innerHTML = `<div class="fb ok" role="status"><h3>Bellissimo! 🎉</h3><p lang="it"><b>${esc(p.it)}</b></p><p class="small">${esc(p.note)}</p></div>${audioBar(p.it)}${nextBtn()}`;
+    } else {
+      $('#oact').innerHTML = `<div class="fb no" role="status"><h3>Almost – word order is tricky.</h3>
+        <p>You built: <i>${esc(s.picked.map(i => s.tiles[i].w).join(' '))}</i></p>
+        <p>Correct: <b lang="it">${esc(p.it)}</b></p><p class="small"><b>Why:</b> ${esc(p.note)}</p>
+        <p class="small muted">We'll bring this one back later.</p></div>${audioBar(p.it)}${nextBtn()}`;
+    }
+    if (focusSel) { const e = $(focusSel); if (e && !e.disabled) e.focus(); else { const f = $('#otray .tile, #obank .tile:not(.used)'); if (f) f.focus(); } }
+    if (r) { const n = $('[data-act=next]'); if (n) n.focus(); }
+  }
+
+  // --- verbs ---
+  function verbView(s) {
+    const v = verbByInf(s.inf), t = TENSES[s.tense], r = s.result;
+    app.innerHTML = `${progress()}<div class="step-label">${s.review ? 'Review · ' : ''}Conjugation</div>
+      <div class="card">
+        <p class="it" data-focus tabindex="-1">${esc(v.inf)} <span class="muted small">${esc(v[S.profile.lang === 'nl' ? 'nl' : 'en'])}</span></p>
+        <p class="tr">${t.label} <span class="muted small">(${esc(S.profile.lang === 'nl' ? t.nl : 'tense')})</span></p>
+        <p class="it"><span class="muted">${PRONOUNS[s.pi]}</span> ${r ? `<b>${esc(conj(v, s.tense)[s.pi])}</b>` : '…'}</p>
+      </div>
+      ${r ? feedbackVerb(s, v) : `
+      <form id="vform" autocomplete="off">
+        <label for="ans" class="small muted">Type the form (without “${PRONOUNS[s.pi]}”)</label>
+        <input type="text" id="ans" lang="it" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        ${accents}
+        <button class="btn block" type="submit">Check</button>
+      </form>`}${quit}`;
+    if (!r) $('#ans').focus();
+  }
+  function checkVerb(s, ans) {
+    const v = verbByInf(s.inf);
+    const a = ans.toLowerCase().trim().replace(/^(io|tu|lui|lei|lui\/lei|noi|voi|loro)\s+/, '');
+    const targets = accepted(v, s.tense, s.pi);
+    const ok = targets.some(t => norm(t) === norm(a));
+    s.result = { ok, ans, accentSlip: ok && targets.every(t => t !== a.replace(/\s+/g, ' ')) };
+    record(s, ok);
+  }
+  function feedbackVerb(s, v) {
+    const r = s.result, f = conj(v, s.tense);
+    const table = `<table aria-label="${esc(v.inf)} ${TENSES[s.tense].label}">${PRONOUNS.map((p, i) => `<tr class="${i === s.pi ? 'hit' : ''}"><td>${p}</td><td>${esc(f[i])}</td></tr>`).join('')}</table>`;
+    return `<div class="fb ${r.ok ? 'ok' : 'no'}" role="status">
+      <h3>${r.ok ? 'Esatto! ✅' : `Not this time – it's “${esc(f[s.pi])}”.`}</h3>
+      ${r.ok && r.accentSlip ? '<p>Check the accent: it changes the word.</p>' : ''}
+      ${!r.ok ? `<p>You wrote: <i>${esc(r.ans || '(nothing)')}</i></p><p class="small muted">We'll bring this one back later.</p>` : ''}
+      ${table}
+      <p class="small"><a href="${reversoUrl(v.inf)}" target="_blank" rel="noopener">All forms of “${esc(v.inf)}” on Reverso ↗</a></p></div>
+      ${audioBar(PRONOUNS[s.pi].split('/')[0] + ' ' + f[s.pi])}${nextBtn()}`;
+  }
+
+  function record(s, ok) {
+    const k = stepKey(s);
+    markShown(k, s.k === 'verb' ? 'verb' : 'phrase', ok);
+    if (ok) delQ(k); else { addQ(k); sess.missed++; }
+  }
+
+  function renderDone() {
+    if (sess.daily) markToday();
+    header();
+    const q = S.queue.length;
+    app.innerHTML = `<div class="big" aria-hidden="true">🍝</div>
+      <h1 data-focus tabindex="-1" style="text-align:center">${sess.daily ? 'Bravo! Session complete.' : 'Well done!'}</h1>
+      <p style="text-align:center" class="muted">${sess.missed ? `${sess.missed} item${sess.missed > 1 ? 's' : ''} saved for gentle review.` : 'Everything correct – splendido!'}
+      ${sess.daily && S.streak ? `<br>${S.streak}-day streak. A domani!` : ''}</p>
+      <button class="btn block" data-act="home">Back home</button>
+      ${q ? `<div class="row"><button class="btn ghost block" data-act="review">Review now (${q})</button></div>` : ''}`;
+    sess = null;
+  }
+
+  // ---------- events ----------
+  function advance() { sess.i++; render(); }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
+    const act = b.dataset.act;
+    const s = sess && sess.steps[sess.i];
+    switch (act) {
+      case 'speak': speak(b.dataset.text); break;
+      case 'slow': slow = !slow; document.querySelectorAll('[data-act=slow]').forEach(x => x.setAttribute('aria-pressed', slow)); break;
+      case 'lang': setLang(b.dataset.v, b); break;
+      case 'ob-level': ob.level = b.dataset.v; renderOnboarding(b.id); break;
+      case 'ob-focus': ob.focus = b.dataset.v; renderOnboarding(b.id); break;
+      case 'ob-start':
+        S.profile = { level: ob.level, focus: ob.focus, lang: (S.profile && S.profile.lang) || 'en' };
+        editing = false; save(); render(); break;
+      case 'settings': ob = { level: S.profile.level, focus: S.profile.focus }; sess = null; editing = true; render(); break;
+      case 'daily': startDaily(); break;
+      case 'review': startReview(); break;
+      case 'verbs': startVerbs(); break;
+      case 'home': sess = null; view = null; render(); break;
+      case 'manage': view = 'manage'; render(); break;
+      case 'next': advance(); break;
+      case 'acc': { const i = $('#ans'); if (i) { const st = i.selectionStart, en = i.selectionEnd; i.setRangeText(b.dataset.c, st, en, 'end'); i.focus(); } break; }
+      case 'hint': { const w = s.p.it.split(' '); $('#hint').textContent = w.slice(0, Math.min(2, w.length)).join(' ') + ' …'; break; }
+      case 'pick': s.picked.push(+b.dataset.ti); drawOrder('#otray .tile:last-child'); break;
+      case 'unpick': { const ti = s.picked.splice(+b.dataset.n, 1)[0]; drawOrder('#tile' + ti); break; }
+      case 'ocheck': {
+        const built = s.picked.map(i => s.tiles[i].w).join(' ');
+        s.result = { ok: strict(built) === strict(s.p.it) };
+        record(s, s.result.ok); drawOrder(); break;
+      }
+    }
+  });
+
+  function setLang(l, btn) {
+    if (!S.profile) return;
+    S.profile.lang = l; save();
+    const id = btn && btn.dataset && btn.dataset.act === 'lang' ? l : null;
+    render();
+    if (id) { const e = $(`[data-act=lang][data-v=${id}]`); if (e) e.focus(); }
+  }
+
+  document.addEventListener('submit', e => {
+    e.preventDefault();
+    const s = sess && sess.steps[sess.i];
+    const val = ($('#ans') || {}).value || '';
+    if (e.target.id === 'tform') { checkTranslate(s, val); translateView(s); }
+    if (e.target.id === 'vform') { checkVerb(s, val); verbView(s); }
+    if (e.target.id === 'mform') saveVerbs($('#vtext').value);
+    const n = $('[data-act=next]'); if (n) n.focus();
+  });
+
+  $('#homeBtn').addEventListener('click', () => { sess = null; view = null; editing = false; render(); });
+  $('#langBtn').addEventListener('click', () => { if (S.profile) setLang(S.profile.lang === 'en' ? 'nl' : 'en'); });
+
+  if ('speechSynthesis' in window) speechSynthesis.getVoices();
+  boot();
+})();
+
