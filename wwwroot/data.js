@@ -1,10 +1,30 @@
 const LEVELS = ['A1', 'A2', 'B1', 'B2'];
 
 const FOCUSES = {
-  travel:  { label: 'Travel',         desc: 'Directions, tickets, getting around' },
-  chat:    { label: 'Everyday Chat',  desc: 'Greetings, friends, small talk' },
-  food:    { label: 'Food & Culture', desc: 'Cafés, restaurants, traditions' },
-  grammar: { label: 'Grammar',        desc: 'Structure first, extra verb practice' }
+  travel:  { label: 'Reizen',            desc: 'Route vragen, tickets, onderweg' },
+  chat:    { label: 'Dagelijks gesprek', desc: 'Begroetingen, vrienden, small talk' },
+  food:    { label: 'Eten & cultuur',    desc: 'Cafés, restaurants, tradities' },
+  grammar: { label: 'Grammatica',        desc: 'Eerst structuur, extra werkwoordoefening' }
+};
+
+// Nederlandse uitleg per zin-id (valt terug op de Engelse note).
+const NOTES_NL = {
+  1: "«Scusi» is de beleefdheidsvorm (Lei) – perfect voor vreemden. Tegen vrienden of kinderen zeg je «Scusa» (tu).",
+  2: "«Come stai?» is informeel (tu). Tegen ouderen of vreemden zeg je «Come sta?» (Lei). «Come va?» is de ontspannen alledaagse variant.",
+  3: "«Vorrei» (ik zou graag) is de beleefde manier om te bestellen – «Voglio» (ik wil) klinkt bot. Aan de bar zeggen Italianen gewoon «Un caffè, per favore».",
+  4: "Letterlijk «ik noem mezelf Anna» (wederkerend werkwoord chiamarsi). Vertaal niet woord voor woord: «mijn naam» wordt hier niet gebruikt.",
+  5: "Italianen zetten het vraagwoord in gesproken taal vaak achteraan. Bestemmingen krijgen «per» (richting): «un biglietto per Firenze».",
+  6: "Je moet meestal zelf om de rekening vragen – de ober brengt hem niet uit zichzelf. Een klein «coperto» (couvert) is normaal en fooi is optioneel.",
+  7: "«Ci vediamo» betekent letterlijk «we zien elkaar» – wederkerend gebruik, heel gebruikelijk om af te spreken.",
+  8: "Passato prossimo = hulpwerkwoord (avere/essere) + voltooid deelwoord. De meeste werkwoorden gebruiken «avere»; bewegingswerkwoorden zoals «andare» gebruiken «essere».",
+  9: "De conditionalis is extra beleefd. Dit is de tu-vorm; tegen een vreemde zeg je «Saprebbe dirmi…» (Lei).",
+  10: "Een idioom: letterlijk «ik zie het uur niet». Vertaal «kan niet wachten» nooit woord voor woord.",
+  11: "«della» = di + la. Bijvoeglijke naamwoorden van herkomst (romana) schrijf je met kleine letter en ze komen overeen met het zelfstandig naamwoord (cucina → romana).",
+  12: "Imperfetto (ero, andavo) beschrijft gewoontes en achtergronden in het verleden – de «vroeger deed ik»-tijd.",
+  13: "Hypothetisch «als»: congiuntivo imperfetto (avessi) in de als-zin + condizionale (viaggerei) in de hoofdzin.",
+  14: "De infinitief werkt als zelfstandig naamwoord en onderwerp (Mangiare…). «Fuori» = buiten, dus «mangiare fuori» = uit eten gaan.",
+  15: "Volledig formeel (Lei + conditionalis). Italianen zeggen vaak gewoon «Scusi, per andare al museo?» – kort en natuurlijk.",
+  16: "«Pensare che» + congiuntivo (sia). Na meningswerkwoorden vraagt het Italiaans de aanvoegende wijs; «che» kan wegvallen na «credo»."
 };
 
 // Practice phrases. alt = natural/idiomatic alternative.

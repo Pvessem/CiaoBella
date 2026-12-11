@@ -57,7 +57,7 @@
   }
 
   async function boot() {
-    app.innerHTML = '<p class="muted">Loading…</p>';
+    app.innerHTML = '<p class="muted">Laden…</p>';
     const st = await api('/api/state');
     if (st !== undefined) {
       online = true;
@@ -145,7 +145,7 @@
   // ---------- speech ----------
   let slow = false;
   function speak(text) {
-    if (!('speechSynthesis' in window)) { alert('Audio is not supported in this browser.'); return; }
+    if (!('speechSynthesis' in window)) { alert('Audio wordt niet ondersteund in deze browser.'); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'it-IT';
@@ -155,8 +155,9 @@
     speechSynthesis.speak(u);
   }
   const audioBar = text => `<div class="row" role="group" aria-label="Audio">
-    <button class="btn ghost" data-act="speak" data-text="${esc(text)}">🔊 Listen</button>
-    <button class="chip" data-act="slow" aria-pressed="${slow}">🐢 Slow</button></div>`;
+    <button class="btn ghost" data-act="speak" data-text="${esc(text)}">🔊 Luister</button>
+    <button class="chip" data-act="slow" aria-pressed="${slow}">🐢 Langzaam</button></div>`;
+  const noteOf = p => NOTES_NL[p.id] || p.note;
 
   // ---------- session building ----------
   // Unseen questions first, then the ones shown longest ago.
@@ -227,7 +228,7 @@
     lb.hidden = !S.profile;
     if (S.profile) lb.textContent = S.profile.lang.toUpperCase();
     const st = $('#streak');
-    st.textContent = S.profile && streakActive() && S.streak ? `🔥 ${S.streak}-day streak` : '';
+    st.textContent = S.profile && streakActive() && S.streak ? `🔥 ${S.streak} dagen op rij` : '';
   }
 
   function render() {
@@ -243,46 +244,46 @@
   }
 
   function renderOnboarding(focusId) {
-    const levelNames = { A1: 'Beginner', A2: 'Elementary', B1: 'Intermediate', B2: 'Upper-intermediate' };
+    const levelNames = { A1: 'Beginner', A2: 'Basis', B1: 'Gevorderd', B2: 'Hoger gevorderd' };
     app.innerHTML = `
       <h1 data-focus tabindex="-1">Benvenuto! 👋</h1>
-      <p class="muted">Two quick choices and we're off. You can change them any time.</p>
-      <h2 id="lvl">Where are you starting?</h2>
+      <p class="muted">Twee snelle keuzes en we beginnen. Je kunt ze altijd aanpassen.</p>
+      <h2 id="lvl">Waar begin je?</h2>
       <div class="opts" role="group" aria-labelledby="lvl">
         ${LEVELS.map(l => `<button class="opt" id="ob-l-${l}" data-act="ob-level" data-v="${l}" aria-pressed="${ob.level === l}"><b>${l}</b><span>${levelNames[l]}</span></button>`).join('')}
       </div>
-      <h2 id="foc">What do you want to focus on?</h2>
+      <h2 id="foc">Waar wil je je op richten?</h2>
       <div class="opts" role="group" aria-labelledby="foc">
         ${Object.keys(FOCUSES).map(k => `<button class="opt" id="ob-f-${k}" data-act="ob-focus" data-v="${k}" aria-pressed="${ob.focus === k}"><b>${FOCUSES[k].label}</b><span>${FOCUSES[k].desc}</span></button>`).join('')}
       </div>
-      <button class="btn block" data-act="ob-start" ${ob.level && ob.focus ? '' : 'disabled'}>Let's go</button>`;
+      <button class="btn block" data-act="ob-start" ${ob.level && ob.focus ? '' : 'disabled'}>Aan de slag</button>`;
     if (focusId) { const e = document.getElementById(focusId); if (e) e.focus(); }
   }
 
   function renderHome() {
     const p = S.profile, doneToday = S.last === today(), q = S.queue.length;
     app.innerHTML = `
-      <h1 data-focus tabindex="-1">${doneToday ? 'Brava/o! Hai fatto la tua sessione.' : 'Ciao! Ready for today?'}</h1>
-      <p class="muted">${p.level} · ${FOCUSES[p.focus].label} · about 4 minutes</p>
+      <h1 data-focus tabindex="-1">${doneToday ? 'Brava/o! Hai fatto la tua sessione.' : 'Ciao! Klaar voor vandaag?'}</h1>
+      <p class="muted">${p.level} · ${FOCUSES[p.focus].label} · ongeveer 4 minuten</p>
       <div class="card">
-        <p>${doneToday ? 'Today is done – anything more is a bonus.' : 'One phrase, two translations, one sentence puzzle and a few verbs.'}</p>
-        <button class="btn block" data-act="daily">${doneToday ? 'Practise again' : "Start today's session"}</button>
+        <p>${doneToday ? 'Vandaag is af – alles extra is bonus.' : 'Eén zin, twee vertalingen, één zinspuzzel en een paar werkwoorden.'}</p>
+        <button class="btn block" data-act="daily">${doneToday ? 'Nog even oefenen' : 'Start de sessie van vandaag'}</button>
       </div>
       <div class="row">
-        <button class="btn ghost" data-act="verbs">Verb practice</button>
-        <button class="btn ghost" data-act="review" ${q ? '' : 'disabled'}>Review${q ? ` (${q})` : ''}</button>
+        <button class="btn ghost" data-act="verbs">Werkwoorden</button>
+        <button class="btn ghost" data-act="review" ${q ? '' : 'disabled'}>Herhalen${q ? ` (${q})` : ''}</button>
       </div>
-      <p class="muted small">${q ? 'Phrases and verbs you missed wait here – no rush.' : 'Nothing to review. Lovely.'}
+      <p class="muted small">${q ? 'Gemiste zinnen en werkwoorden wachten hier op je – geen haast.' : 'Niets te herhalen. Mooi!'}
         ${seenCounts()}</p>
-      <p class="small"><button class="chip" data-act="manage">Add verbs</button> <button class="chip" data-act="settings">Change level or focus</button></p>
-      <p class="small muted">${online ? 'Progress is saved in the database.' : 'Offline mode: progress is saved in this browser only (start the server to use the database).'}</p>
-      <p class="small muted">Verb help: <a href="https://coniugazione.reverso.net/coniugazione-italiano.html" target="_blank" rel="noopener">Reverso Coniugazione</a></p>`;
+      <p class="small"><button class="chip" data-act="manage">Werkwoorden toevoegen</button> <button class="chip" data-act="settings">Niveau of focus wijzigen</button></p>
+      <p class="small muted">${online ? 'Voortgang wordt opgeslagen in de database.' : 'Offline-modus: voortgang wordt alleen in deze browser bewaard.'}</p>
+      <p class="small muted">Hulp bij werkwoorden: <a href="https://coniugazione.reverso.net/coniugazione-italiano.html" target="_blank" rel="noopener">Reverso Coniugazione</a></p>`;
   }
 
   function seenCounts() {
     const keys = Object.keys(shown);
     const pv = keys.filter(k => k[0] === 'p').length, vv = keys.filter(k => k[0] === 'v').length;
-    return pv + vv ? `<br>Seen so far: ${pv} phrase${pv === 1 ? '' : 's'}, ${vv} verb question${vv === 1 ? '' : 's'}.` : '';
+    return pv + vv ? `<br>Tot nu toe gezien: ${pv} ${pv === 1 ? 'zin' : 'zinnen'}, ${vv} ${vv === 1 ? 'werkwoordvraag' : 'werkwoordvragen'}.` : '';
   }
 
   // ---------- add verbs ----------
@@ -290,7 +291,7 @@
     const out = [], errors = [];
     text.split('\n').map(l => l.trim()).filter(Boolean).forEach(line => {
       const [inf, en, nl, level, ...flags] = line.split(';').map(x => x.trim());
-      if (!/^[a-zàèéìòù]+(are|ere|ire|rre)$/i.test(inf || '')) { errors.push(`“${line}”: not an infinitive`); return; }
+      if (!/^[a-zàèéìòù]+(are|ere|ire|rre)$/i.test(inf || '')) { errors.push(`“${line}”: geen werkwoord in de infinitief`); return; }
       const v = { inf: inf.toLowerCase(), en: en || '', nl: nl || '', level: LEVELS.indexOf(level) >= 0 ? level : 'B1' };
       flags.forEach(f => {
         const [k, val] = f.split('=');
@@ -298,7 +299,7 @@
         else if (f === 'essere') v.aux = 'essere';
         else if (k === 'pp' && val) v.pp = val.trim();
         else if (TENSES[k] && val && val.split(',').length === 6) (v.forms = v.forms || {})[k] = val.split(',').map(x => x.trim()).join(',');
-        else errors.push(`“${inf}”: ignored “${f}”`);
+        else errors.push(`“${inf}”: “${f}” genegeerd`);
       });
       out.push(v);
     });
@@ -309,78 +310,78 @@
     const { out, errors } = parseVerbs(text);
     let msg = errors.map(e => `<p class="small">⚠ ${esc(e)}</p>`).join('');
     if (out.length) {
-      if (!online) msg += '<p>Start the server to save verbs in the database.</p>';
-      else if (await api('/api/verbs', 'POST', out) === undefined) msg += '<p>Could not save – is the server running?</p>';
+      if (!online) msg += '<p>Start de server om werkwoorden in de database op te slaan.</p>';
+      else if (await api('/api/verbs', 'POST', out) === undefined) msg += '<p>Opslaan mislukt – draait de server?</p>';
       else {
         await loadContent();
-        msg += `<div class="fb ok" role="status"><h3>Saved ${out.length} verb${out.length > 1 ? 's' : ''}.</h3>
-          <p class="small">Forms are generated from rules – check irregular verbs against Reverso:</p>
+        msg += `<div class="fb ok" role="status"><h3>${out.length} ${out.length > 1 ? 'werkwoorden' : 'werkwoord'} opgeslagen.</h3>
+          <p class="small">Vormen worden met regels gegenereerd – controleer onregelmatige werkwoorden op Reverso:</p>
           <ul>${out.map(v => `<li><b>${esc(v.inf)}</b>: ${esc(conj(v, 'presente').join(', '))}
-            – <a href="${reversoUrl(v.inf)}" target="_blank" rel="noopener">check on Reverso ↗</a></li>`).join('')}</ul></div>`;
+            – <a href="${reversoUrl(v.inf)}" target="_blank" rel="noopener">controleer op Reverso ↗</a></li>`).join('')}</ul></div>`;
       }
     }
     renderManage(msg);
   }
 
   function renderManage(msg) {
-    app.innerHTML = `<h1 data-focus tabindex="-1">Add verbs</h1>
-      <p class="muted">Look a verb up on <a href="https://coniugazione.reverso.net/coniugazione-italiano.html" target="_blank" rel="noopener">Reverso Coniugazione</a>, then add it here. One verb per line:</p>
-      <p class="small"><code>infinitive; English; Dutch; level; flags…</code></p>
-      <p class="small muted">Regular verbs need no flags. Optional flags: <code>isc</code> (capisco-type), <code>essere</code>, <code>pp=letto</code>,
-        or a whole tense such as <code>presente=dico,dici,dice,diciamo,dite,dicono</code>.</p>
+    app.innerHTML = `<h1 data-focus tabindex="-1">Werkwoorden toevoegen</h1>
+      <p class="muted">Zoek een werkwoord op <a href="https://coniugazione.reverso.net/coniugazione-italiano.html" target="_blank" rel="noopener">Reverso Coniugazione</a> en voeg het hier toe. Eén werkwoord per regel:</p>
+      <p class="small"><code>infinitief; Engels; Nederlands; niveau; opties…</code></p>
+      <p class="small muted">Regelmatige werkwoorden hebben geen opties nodig. Mogelijke opties: <code>isc</code> (type capisco), <code>essere</code>, <code>pp=letto</code>,
+        of een hele tijd zoals <code>presente=dico,dici,dice,diciamo,dite,dicono</code>.</p>
       <form id="mform">
-        <label for="vtext" class="small muted">Verbs</label>
+        <label for="vtext" class="small muted">Werkwoorden</label>
         <textarea id="vtext" rows="6" style="width:100%;font:inherit;padding:10px;border:2px solid var(--line);border-radius:14px" placeholder="lavorare; to work; werken; A1&#10;dire; to say; zeggen; A2; pp=detto"></textarea>
-        <div class="row"><button class="btn block" type="submit">Save verbs</button></div>
+        <div class="row"><button class="btn block" type="submit">Opslaan</button></div>
       </form>${msg || ''}
-      <p class="small muted">${verbs.length} verbs available · <button class="chip" data-act="home">Back</button></p>`;
+      <p class="small muted">${verbs.length} werkwoorden beschikbaar · <button class="chip" data-act="home">Terug</button></p>`;
     const f = $('[data-focus]', app); if (f) f.focus();
   }
 
   function progress() {
     const pct = Math.round(sess.i / sess.steps.length * 100);
-    return `<div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Session progress"><i style="width:${pct}%"></i></div>`;
+    return `<div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"     aria-label="Voortgang van de sessie"><i style="width:${pct}%"></i></div>`;
   }
-  const nextBtn = (label) => `<button class="btn block" data-act="next" data-focus>${label || 'Continue'}</button>`;
-  const quit = `<p class="center"><button class="chip" data-act="home">Finish for now</button></p>`;
-  const accents = `<div class="accents" role="group" aria-label="Accented letters">${['à', 'è', 'é', 'ì', 'ò', 'ù'].map(c => `<button type="button" data-act="acc" data-c="${c}" aria-label="insert ${c}">${c}</button>`).join('')}</div>`;
+      const nextBtn = (label) => `<button class="btn block" data-act="next" data-focus>${label || 'Verder'}</button>`;
+      const quit = `<p class="center"><button class="chip" data-act="home">Voor nu stoppen</button></p>`;
+      const accents = `<div class="accents" role="group" aria-label="Letters met accent">${['à', 'è', 'é', 'ì', 'ò', 'ù'].map(c => `<button type="button" data-act="acc" data-c="${c}" aria-label="voeg ${c} in">${c}</button>`).join('')}</div>`;
 
   function renderStep(s) {
     ({ lesson: lessonView, translate: translateView, order: orderView, verb: verbView })[s.k](s);
   }
 
   function langChips() {
-    return `<span role="group" aria-label="Translation language">
+    return `<span role="group" aria-label="Vertaaltaal">
       <button class="chip" data-act="lang" data-v="en" aria-pressed="${S.profile.lang === 'en'}">EN</button>
       <button class="chip" data-act="lang" data-v="nl" aria-pressed="${S.profile.lang === 'nl'}">NL</button></span>`;
   }
 
   function lessonView(s) {
     const p = s.p;
-    app.innerHTML = `${progress()}<div class="step-label">Today's phrase</div>
+    app.innerHTML = `${progress()}<div class="step-label">De zin van vandaag</div>
       <div class="card">
         <p class="it" lang="it" data-focus tabindex="-1">${esc(p.it)}</p>
         ${audioBar(p.it)}
         <p class="tr">${esc(tr(p))}</p>${langChips()}
-        <div class="note"><b>Good to know:</b> ${esc(p.note)}</div>
-        <p class="small muted">A more natural way to say it: <i lang="it">${esc(p.alt)}</i>
-          <button class="chip" data-act="speak" data-text="${esc(p.alt)}" aria-label="Listen to alternative">🔊</button></p>
-      </div>${nextBtn("Got it – let's practise")}${quit}`;
+        <div class="note">        <b>Goed om te weten:</b> ${esc(noteOf(p))}</div>
+                <p class="small muted">Een natuurlijkere manier om het te zeggen: <i lang="it">${esc(p.alt)}</i>
+                  <button class="chip" data-act="speak" data-text="${esc(p.alt)}" aria-label="Luister naar het alternatief">🔊</button></p>
+              </div>${nextBtn("Begrepen – laten we oefenen")}${quit}`;
     speakSoon(p.it);
   }
   function speakSoon() {} // audio only on user action (browser autoplay rules)
 
   function translateView(s) {
     const p = s.p, r = s.result;
-    app.innerHTML = `${progress()}<div class="step-label">${s.review ? 'Review · ' : ''}Translate into Italian</div>
+    app.innerHTML = `${progress()}<div class="step-label">${s.review ? 'Herhaling · ' : ''}Vertaal naar het Italiaans</div>
       <div class="card"><p class="it" ${r ? '' : 'data-focus tabindex="-1"'}>${esc(tr(p))}</p>${langChips()}</div>
       ${r ? feedbackTranslate(s) : `
       <form id="tform" autocomplete="off">
-        <label for="ans" class="small muted">Your Italian</label>
+        <label for="ans" class="small muted">Jouw Italiaans</label>
         <input type="text" id="ans" lang="it" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
         ${accents}
-        <div class="row"><button class="btn block" type="submit">Check</button></div>
-        <div class="row"><button type="button" class="chip" data-act="hint">Show first words</button><span class="small muted" id="hint" aria-live="polite"></span></div>
+        <div class="row"><button class="btn block"         type="submit">Controleer</button></div>
+                <div class="row"><button type="button" class="chip" data-act="hint">Toon eerste woorden</button><span class="small muted" id="hint" aria-live="polite"></span></div>
       </form>`}${quit}`;
     if (!r) $('#ans').focus();
   }
@@ -406,20 +407,20 @@
   function feedbackTranslate(s) {
     const p = s.p, r = s.result;
     if (r.ok) return `<div class="fb ok" role="status"><h3>Perfetto! 🎉</h3>
-      ${r.accentSlip ? '<p>Mind the accents – Italian spelling uses them to mark stress and meaning (e.g. «è» is "is", «e» is "and").</p>' : ''}
-      <p>Model sentence: <b lang="it">${esc(p.it)}</b></p>
-      <p class="small">Natural alternative: <i lang="it">${esc(p.alt)}</i></p></div>
+      ${r.accentSlip ? '<p>Let op de accenten – in het Italiaans geven ze klemtoon en betekenis aan (bv. «è» is "is", «e» is "en").</p>' : ''}
+      <p>Voorbeeldzin: <b lang="it">${esc(p.it)}</b></p>
+      <p class="small">Natuurlijk alternatief: <i lang="it">${esc(p.alt)}</i></p></div>
       ${audioBar(p.it)}${nextBtn()}`;
     const bits = [];
-    if (r.d.missing.length) bits.push(`Missing: ${r.d.missing.map(w => `<mark>${esc(w)}</mark>`).join(' ')}`);
-    if (r.d.extra.length) bits.push(`Not needed / different: ${r.d.extra.map(w => `<mark>${esc(w)}</mark>`).join(' ')}`);
-    return `<div class="fb no" role="status"><h3>${r.close ? 'So close!' : 'Not quite – that\'s how we learn.'}</h3>
-      <p>You wrote: <i>${esc(r.ans || '(nothing)')}</i></p>
-      <p>Correct: <b lang="it">${esc(p.it)}</b></p>
-      <p class="small">Natural alternative: <i lang="it">${esc(p.alt)}</i></p>
+    if (r.d.missing.length) bits.push(`Ontbreekt: ${r.d.missing.map(w => `<mark>${esc(w)}</mark>`).join(' ')}`);
+    if (r.d.extra.length) bits.push(`Niet nodig / anders: ${r.d.extra.map(w => `<mark>${esc(w)}</mark>`).join(' ')}`);
+    return `<div class="fb no" role="status"><h3>${r.close ? 'Bijna!' : 'Nog niet helemaal – zo leer je.'}</h3>
+      <p>Jij schreef: <i>${esc(r.ans || '(niets)')}</i></p>
+      <p>Juist: <b lang="it">${esc(p.it)}</b></p>
+      <p class="small">Natuurlijk alternatief: <i lang="it">${esc(p.alt)}</i></p>
       <ul>${bits.map(b => `<li>${b}</li>`).join('')}</ul>
-      <p class="small"><b>Why:</b> ${esc(p.note)}</p>
-      <p class="small muted">We'll bring this one back later.</p></div>
+      <p class="small"><b>Waarom:</b> ${esc(noteOf(p))}</p>
+      <p class="small muted">Deze komt later terug.</p></div>
       ${audioBar(p.it)}${nextBtn()}`;
   }
 
@@ -432,10 +433,10 @@
       if (s.tiles.map(t => t.w).join(' ') === p.it) s.tiles.reverse();
       s.picked = [];
     }
-    app.innerHTML = `${progress()}<div class="step-label">Put the words in order</div>
+    app.innerHTML = `${progress()}<div class="step-label">Zet de woorden in de juiste volgorde</div>
       <div class="card"><p class="it" data-focus tabindex="-1">${esc(tr(p))}</p>${langChips()}</div>
-      <div id="otray" class="tray" aria-label="Your sentence" aria-live="polite"></div>
-      <div id="obank" class="tray" style="border-style:solid" aria-label="Word bank"></div>
+      <div id="otray" class="tray"       aria-label="Jouw zin" aria-live="polite"></div>
+            <div id="obank" class="tray" style="border-style:solid" aria-label="Woordenbak"></div>
       <div id="oact"></div>${quit}`;
     drawOrder();
   }
@@ -444,14 +445,14 @@
     $('#otray').innerHTML = s.picked.map((ti, n) => `<button class="tile" data-act="unpick" data-n="${n}" ${r ? 'disabled' : ''}>${esc(s.tiles[ti].w)}</button>`).join('');
     $('#obank').innerHTML = s.tiles.map((t, ti) => `<button class="tile ${s.picked.indexOf(ti) >= 0 ? 'used' : ''}" id="tile${ti}" data-act="pick" data-ti="${ti}" ${s.picked.indexOf(ti) >= 0 || r ? 'tabindex="-1" disabled' : ''}>${esc(t.w)}</button>`).join('');
     if (!r) {
-      $('#oact').innerHTML = `<div class="row"><button class="btn block" data-act="ocheck" ${s.picked.length === s.tiles.length ? '' : 'disabled'}>Check</button></div>`;
+      $('#oact').innerHTML = `<div class="row"><button class="btn block" data-act="ocheck" ${s.picked.length === s.tiles.length ?       '' : 'disabled'}>Controleer</button></div>`;
     } else if (r.ok) {
-      $('#oact').innerHTML = `<div class="fb ok" role="status"><h3>Bellissimo! 🎉</h3><p lang="it"><b>${esc(p.it)}</b></p><p class="small">${esc(p.note)}</p></div>${audioBar(p.it)}${nextBtn()}`;
+            $('#oact').innerHTML = `<div class="fb ok" role="status"><h3>Bellissimo! 🎉</h3><p lang="it"><b>${esc(p.it)}</b></p><p class="small">${esc(noteOf(p))}</p></div>${audioBar(p.it)}${nextBtn()}`;
     } else {
-      $('#oact').innerHTML = `<div class="fb no" role="status"><h3>Almost – word order is tricky.</h3>
-        <p>You built: <i>${esc(s.picked.map(i => s.tiles[i].w).join(' '))}</i></p>
-        <p>Correct: <b lang="it">${esc(p.it)}</b></p><p class="small"><b>Why:</b> ${esc(p.note)}</p>
-        <p class="small muted">We'll bring this one back later.</p></div>${audioBar(p.it)}${nextBtn()}`;
+            $('#oact').innerHTML = `<div class="fb no" role="status"><h3>Bijna – woordvolgorde is lastig.</h3>
+              <p>Jij maakte: <i>${esc(s.picked.map(i => s.tiles[i].w).join(' '))}</i></p>
+              <p>Juist: <b lang="it">${esc(p.it)}</b></p><p class="small"><b>Waarom:</b> ${esc(noteOf(p))}</p>
+              <p class="small muted">Deze komt later terug.</p></div>${audioBar(p.it)}${nextBtn()}`;
     }
     if (focusSel) { const e = $(focusSel); if (e && !e.disabled) e.focus(); else { const f = $('#otray .tile, #obank .tile:not(.used)'); if (f) f.focus(); } }
     if (r) { const n = $('[data-act=next]'); if (n) n.focus(); }
@@ -460,18 +461,18 @@
   // --- verbs ---
   function verbView(s) {
     const v = verbByInf(s.inf), t = TENSES[s.tense], r = s.result;
-    app.innerHTML = `${progress()}<div class="step-label">${s.review ? 'Review · ' : ''}Conjugation</div>
+    app.innerHTML = `${progress()}<div class="step-label">${s.review ? 'Herhaling · ' : ''}Vervoeging</div>
       <div class="card">
-        <p class="it" data-focus tabindex="-1">${esc(v.inf)} <span class="muted small">${esc(v[S.profile.lang === 'nl' ? 'nl' : 'en'])}</span></p>
-        <p class="tr">${t.label} <span class="muted small">(${esc(S.profile.lang === 'nl' ? t.nl : 'tense')})</span></p>
+        <p class="it" data-focus tabindex="-1">${esc(v.inf)} <span class="muted small">        ${esc(v.nl || v.en)}</span></p>
+                <p class="tr">${t.label} <span class="muted small">(${esc(t.nl)})</span></p>
         <p class="it"><span class="muted">${PRONOUNS[s.pi]}</span> ${r ? `<b>${esc(conj(v, s.tense)[s.pi])}</b>` : '…'}</p>
       </div>
       ${r ? feedbackVerb(s, v) : `
       <form id="vform" autocomplete="off">
-        <label for="ans" class="small muted">Type the form (without “${PRONOUNS[s.pi]}”)</label>
+        <label for="ans" class="small muted">Typ de vorm (zonder “${PRONOUNS[s.pi]}”)</label>
         <input type="text" id="ans" lang="it" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
         ${accents}
-        <button class="btn block" type="submit">Check</button>
+        <button class="btn block"         type="submit">Controleer</button>
       </form>`}${quit}`;
     if (!r) $('#ans').focus();
   }
@@ -487,11 +488,11 @@
     const r = s.result, f = conj(v, s.tense);
     const table = `<table aria-label="${esc(v.inf)} ${TENSES[s.tense].label}">${PRONOUNS.map((p, i) => `<tr class="${i === s.pi ? 'hit' : ''}"><td>${p}</td><td>${esc(f[i])}</td></tr>`).join('')}</table>`;
     return `<div class="fb ${r.ok ? 'ok' : 'no'}" role="status">
-      <h3>${r.ok ? 'Esatto! ✅' : `Not this time – it's “${esc(f[s.pi])}”.`}</h3>
-      ${r.ok && r.accentSlip ? '<p>Check the accent: it changes the word.</p>' : ''}
-      ${!r.ok ? `<p>You wrote: <i>${esc(r.ans || '(nothing)')}</i></p><p class="small muted">We'll bring this one back later.</p>` : ''}
+      <h3>${r.ok ? 'Esatto! ✅' :       `Niet deze keer – het is “${esc(f[s.pi])}”.`}</h3>
+            ${r.ok && r.accentSlip ? '<p>Let op het accent: het verandert het woord.</p>' : ''}
+            ${!r.ok ? `<p>Jij schreef: <i>${esc(r.ans || '(niets)')}</i></p><p class="small muted">Deze komt later terug.</p>` : ''}
       ${table}
-      <p class="small"><a href="${reversoUrl(v.inf)}" target="_blank" rel="noopener">All forms of “${esc(v.inf)}” on Reverso ↗</a></p></div>
+            <p class="small"><a href="${reversoUrl(v.inf)}" target="_blank" rel="noopener">Alle vormen van “${esc(v.inf)}” op Reverso ↗</a></p></div>
       ${audioBar(PRONOUNS[s.pi].split('/')[0] + ' ' + f[s.pi])}${nextBtn()}`;
   }
 
@@ -506,11 +507,11 @@
     header();
     const q = S.queue.length;
     app.innerHTML = `<div class="big" aria-hidden="true">🍝</div>
-      <h1 data-focus tabindex="-1" style="text-align:center">${sess.daily ? 'Bravo! Session complete.' : 'Well done!'}</h1>
-      <p style="text-align:center" class="muted">${sess.missed ? `${sess.missed} item${sess.missed > 1 ? 's' : ''} saved for gentle review.` : 'Everything correct – splendido!'}
-      ${sess.daily && S.streak ? `<br>${S.streak}-day streak. A domani!` : ''}</p>
-      <button class="btn block" data-act="home">Back home</button>
-      ${q ? `<div class="row"><button class="btn ghost block" data-act="review">Review now (${q})</button></div>` : ''}`;
+      <h1 data-focus tabindex="-1" style="text-align:center">      ${sess.daily ? 'Bravo! Sessie voltooid.' : 'Goed gedaan!'}</h1>
+            <p style="text-align:center" class="muted">${sess.missed ? `${sess.missed} ${sess.missed > 1 ? 'onderdelen' : 'onderdeel'} bewaard voor rustige herhaling.` : 'Alles goed – splendido!'}
+            ${sess.daily && S.streak ? `<br>${S.streak} dagen op rij. A domani!` : ''}</p>
+            <button class="btn block" data-act="home">Terug naar start</button>
+            ${q ? `<div class="row"><button class="btn ghost block" data-act="review">Nu herhalen (${q})</button></div>` : ''}`;
     sess = null;
   }
 
@@ -529,7 +530,7 @@
       case 'ob-level': ob.level = b.dataset.v; renderOnboarding(b.id); break;
       case 'ob-focus': ob.focus = b.dataset.v; renderOnboarding(b.id); break;
       case 'ob-start':
-        S.profile = { level: ob.level, focus: ob.focus, lang: (S.profile && S.profile.lang) || 'en' };
+        S.profile = { level: ob.level, focus: ob.focus, lang: (S.profile && S.profile.lang) || 'nl' };
         editing = false; save(); render(); break;
       case 'settings': ob = { level: S.profile.level, focus: S.profile.focus }; sess = null; editing = true; render(); break;
       case 'daily': startDaily(); break;
