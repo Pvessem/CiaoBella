@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#d0562f"/>
+  <rect x="0" y="0" width="171" height="40" fill="#677c2f"/>
+  <rect x="171" y="0" width="170" height="40" fill="#fff"/>
+  <text x="256" y="330" font-family="Georgia,serif" font-size="250" font-weight="700" font-style="italic" fill="#fffdf8" text-anchor="middle">CB</text>
+</svg>

@@ -1,0 +1,13 @@
+{
+  "name": "CiaoBella",
+  "short_name": "CiaoBella",
+  "description": "Learn Italian a little every day",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fbf1de",
+  "theme_color": "#fbf1de",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
