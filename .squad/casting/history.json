@@ -1,0 +1,23 @@
+{
+  "universe_usage_history": [
+    {
+      "universe": "descriptive",
+      "used_at": "2026-12-11T14:55:17.872Z"
+    }
+  ],
+  "assignment_cast_snapshots": {
+    "handwritten-cast-import": {
+      "universe": "descriptive",
+      "created_at": "2026-12-11T14:55:17.872Z",
+      "agents": [
+        "lead",
+        "backend",
+        "frontend-1",
+        "frontend-2",
+        "tester"
+      ]
+    }
+  },
+  "transaction_id": "a5b0376c-6a46-4a8d-ae5f-86bd4170e28f",
+  "registry_revision": 2
+}

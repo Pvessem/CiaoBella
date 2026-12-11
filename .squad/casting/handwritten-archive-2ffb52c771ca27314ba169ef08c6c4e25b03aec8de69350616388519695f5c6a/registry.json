@@ -1,0 +1,49 @@
+{
+    "schema":  "squad-agent-provenance/v1",
+    "schema_version":  1,
+    "revision":  1,
+    "generated_at":  "1970-01-01T00:00:00.000Z",
+    "agents":  {
+                   "lead":  {
+                                "persistent_name":  "lead",
+                                "universe":  "descriptive",
+                                "status":  "active",
+                                "created_at":  "2026-12-11T15:53:00+01:00",
+                                "name":  "Lead",
+                                "role":  "Lead"
+                            },
+                   "backend":  {
+                                   "persistent_name":  "backend",
+                                   "universe":  "descriptive",
+                                   "status":  "active",
+                                   "created_at":  "2026-12-11T15:53:00+01:00",
+                                   "name":  "Backend",
+                                   "role":  "Backend Developer"
+                               },
+                   "frontend-1":  {
+                                      "persistent_name":  "frontend-1",
+                                      "universe":  "descriptive",
+                                      "status":  "active",
+                                      "created_at":  "2026-12-11T15:53:00+01:00",
+                                      "name":  "Frontend-1",
+                                      "role":  "Frontend Developer"
+                                  },
+                   "frontend-2":  {
+                                      "persistent_name":  "frontend-2",
+                                      "universe":  "descriptive",
+                                      "status":  "active",
+                                      "created_at":  "2026-12-11T15:53:00+01:00",
+                                      "name":  "Frontend-2",
+                                      "role":  "Frontend Developer"
+                                  },
+                   "tester":  {
+                                  "persistent_name":  "tester",
+                                  "universe":  "descriptive",
+                                  "status":  "active",
+                                  "created_at":  "2026-12-11T15:53:00+01:00",
+                                  "name":  "Tester",
+                                  "role":  "Tester"
+                              }
+               },
+    "transaction_id":  "ce0517d4-27d6-4872-a8e8-a6a15b29e09e"
+}

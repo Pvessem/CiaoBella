@@ -1,0 +1,59 @@
+{
+  "schema": "squad-agent-provenance/v1",
+  "schema_version": 1,
+  "revision": 2,
+  "generated_at": "2026-12-11T14:55:17.872Z",
+  "agents": {
+    "lead": {
+      "persistent_name": "lead",
+      "universe": "descriptive",
+      "status": "active",
+      "created_at": "2026-12-11T15:53:00+01:00",
+      "name": "Lead",
+      "role": "Lead",
+      "display_name": "lead",
+      "updated_at": "2026-12-11T14:55:17.872Z"
+    },
+    "backend": {
+      "persistent_name": "backend",
+      "universe": "descriptive",
+      "status": "active",
+      "created_at": "2026-12-11T15:53:00+01:00",
+      "name": "Backend",
+      "role": "Backend Developer",
+      "display_name": "backend",
+      "updated_at": "2026-12-11T14:55:17.872Z"
+    },
+    "frontend-1": {
+      "persistent_name": "frontend-1",
+      "universe": "descriptive",
+      "status": "active",
+      "created_at": "2026-12-11T15:53:00+01:00",
+      "name": "Frontend-1",
+      "role": "Frontend Developer",
+      "display_name": "frontend-1",
+      "updated_at": "2026-12-11T14:55:17.872Z"
+    },
+    "frontend-2": {
+      "persistent_name": "frontend-2",
+      "universe": "descriptive",
+      "status": "active",
+      "created_at": "2026-12-11T15:53:00+01:00",
+      "name": "Frontend-2",
+      "role": "Frontend Developer",
+      "display_name": "frontend-2",
+      "updated_at": "2026-12-11T14:55:17.872Z"
+    },
+    "tester": {
+      "persistent_name": "tester",
+      "universe": "descriptive",
+      "status": "active",
+      "created_at": "2026-12-11T15:53:00+01:00",
+      "name": "Tester",
+      "role": "Tester",
+      "display_name": "tester",
+      "updated_at": "2026-12-11T14:55:17.872Z"
+    }
+  },
+  "transaction_id": "a5b0376c-6a46-4a8d-ae5f-86bd4170e28f"
+}
