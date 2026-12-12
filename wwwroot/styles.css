@@ -217,5 +217,27 @@ body.has-tabbar main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .illus.sm{max-width:72px}.illus.lg{max-width:240px}
 .illus .c-lemon{fill:#f2c230}.illus .c-leaf{fill:var(--olive)}.illus .c-ink{stroke:#3a2a20}
 
+/* ===== Back-ups list + toast ===== */
+.backup-list{display:flex;flex-direction:column;gap:10px;margin:10px 0;padding:0;list-style:none}
+.backup-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;
+  padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:var(--shadow);min-width:0}
+.backup-meta{flex:1 1 180px;min-width:0;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.backup-meta small,.backup-meta .muted,.backup-meta span+span{display:block;margin-top:2px;font-size:.85rem;font-weight:500;color:var(--muted)}
+.backup-actions{display:flex;flex-wrap:wrap;gap:8px;flex:0 1 auto}
+.backup-actions .btn,.backup-actions button{min-height:48px;padding-inline:16px;flex:1 1 130px}
+@media (max-width:480px){.backup-actions{flex:1 1 100%}}
+
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));z-index:40;
+  display:flex;align-items:center;gap:10px;box-sizing:border-box;width:max-content;max-width:min(92vw,440px);
+  padding:12px 12px 12px 18px;background:var(--ink);color:var(--cream);border-radius:var(--r-sm);
+  font-weight:600;line-height:1.35;box-shadow:var(--shadow-lg);
+  opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,16px);
+  transition:opacity .25s ease,transform .25s ease,visibility 0s linear .25s}
+.toast.show{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0);transition-delay:0s}
+.toast-close{flex:none;min-width:44px;min-height:44px;margin:-6px 0;display:inline-flex;align-items:center;justify-content:center;
+  background:transparent;border:0;border-radius:50%;color:inherit;font-size:1.3rem;line-height:1;cursor:pointer;opacity:.85}
+.toast-close:hover{opacity:1;background:rgba(127,127,127,.28)}
+.toast-close:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+
 @media (max-width:380px){body{font-size:17px}h1{font-size:1.7rem}.hero .it{font-size:1.7rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

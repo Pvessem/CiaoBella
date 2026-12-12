@@ -36,3 +36,7 @@ Vespa:
 
 ## Motion & a11y
 `prefers-reduced-motion` disables all transitions/animations (feedback classes then rely on `.correct/.wrong` colours – keep text feedback in `.fb`). Focus ring uses `--focus`. Tap targets ≥ 56px for buttons/tabs.
+
+## Back-ups & toast (styles.css)
+- `.backup-list` > `.backup-item` (card row) > `.backup-meta` (bold line; extra `small`/`.muted`/2nd `span` = muted secondary line) + `.backup-actions` (`.btn` / `.btn.ghost`; wraps under meta <=480px).
+- `.toast` fixed, bottom-centred above `.tabbar` + safe-area, hidden until `.show`; inverted colours (`--ink` on `--cream`) for AA in both themes; slide/fade disabled by reduced-motion. `.toast-close` = 44px dismiss button (put `&times;` inside, add `aria-label`).

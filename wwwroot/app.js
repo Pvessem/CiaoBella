@@ -1,6 +1,10 @@
 ﻿(function () {
   'use strict';
   const KEY = 'ciaobella.v1';
+  const CONTENT_URL = './content.json'; // may point to an external URL later
+  const CONTENT_KEY = 'ciaobella.content.v1';
+  const BACKUP_KEY = 'ciaobella.backups.v1';
+  const BACKUP_MAX = 5;
   const app = document.getElementById('app');
   const $ = (s, r) => (r || document).querySelector(s);
 
@@ -68,7 +72,174 @@
     } else {
       try { shown = JSON.parse(localStorage.getItem(SHOWN_KEY)) || {}; } catch (e) {}
     }
+    const cached = readCachedContent();
+    if (cached) postNew(mergeContent(cached));
     render();
+    fetchRemoteContent(cached);
+  }
+
+  // ---------- remote content (untrusted: validated, whitelisted keys, rendered via esc()) ----------
+  const MAX_BYTES = 500000, MAX_ITEMS = 2000;
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const str = (s, max) => (typeof s === 'string' && s.trim() && s.length <= max) ? s.trim() : null;
+  const FORM_RE = /^[a-zàèéìòù' ]+$/i;
+
+  function cleanPhrase(x) {
+    if (!x || typeof x !== 'object' || !Number.isInteger(x.id) || x.id < 10000 || x.id > 99999999) return null;
+    if (LEVELS.indexOf(x.level) < 0 || typeof x.focus !== 'string' || !has(FOCUSES, x.focus)) return null;
+    const it = str(x.it, 200), en = str(x.en, 200), nl = str(x.nl, 200);
+    if (!it || !en || !nl) return null;
+    const p = { id: x.id, level: x.level, focus: x.focus, it, en, nl, alt: str(x.alt, 200) || it };
+    const note = str(x.note, 600), noteNl = str(x.noteNl, 600);
+    if (!note && !noteNl) return null;
+    if (note) p.note = note;
+    if (noteNl) p.noteNl = noteNl;
+    return p;
+  }
+
+  function cleanVerb(x) {
+    if (!x || typeof x !== 'object' || typeof x.inf !== 'string' || x.inf.length > 40) return null;
+    if (!/^[a-zàèéìòù]+(are|ere|ire|rre)$/.test(x.inf) || LEVELS.indexOf(x.level) < 0) return null;
+    const en = str(x.en, 100), nl = str(x.nl, 100);
+    if (!en || !nl) return null;
+    const v = { inf: x.inf, en, nl, level: x.level, remote: true };
+    if (x.aux === 'essere') v.aux = 'essere';
+    if (x.isc === true) v.isc = true;
+    if (typeof x.pp === 'string' && /^[a-zàèéìòù]{2,30}$/.test(x.pp)) v.pp = x.pp;
+    if (x.forms && typeof x.forms === 'object') {
+      Object.keys(TENSES).forEach(t => {
+        if (typeof x.forms[t] !== 'string' || x.forms[t].length > 200) return;
+        const f = x.forms[t].split(',').map(a => a.trim());
+        if (f.length === 6 && f.every(a => a.length <= 40 && FORM_RE.test(a))) (v.forms = v.forms || {})[t] = f.join(',');
+      });
+    }
+    return v;
+  }
+
+  function sanitizeContent(d) {
+    if (!d || typeof d !== 'object' || d.app !== 'ciaobella-content' || d.v !== 1) return null;
+    if (typeof d.rev !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.rev)) return null;
+    const ps = Array.isArray(d.phrases) ? d.phrases : [], vs = Array.isArray(d.verbs) ? d.verbs : [];
+    if (ps.length + vs.length > MAX_ITEMS) return null;
+    const seen = {};
+    const phrasesOk = ps.map(cleanPhrase).filter(p => p && !seen[p.id] && (seen[p.id] = 1));
+    const seenV = {};
+    const verbsOk = vs.map(cleanVerb).filter(v => v && !seenV[v.inf] && (seenV[v.inf] = 1));
+    return phrasesOk.length || verbsOk.length ? { rev: d.rev, phrases: phrasesOk, verbs: verbsOk } : null;
+  }
+
+  function readCachedContent() {
+    try { return sanitizeContent(JSON.parse(localStorage.getItem(CONTENT_KEY))); } catch (e) { return null; }
+  }
+
+  // Adds missing items and overwrites remote-origin ones only; S and shown are never touched.
+  function mergeContent(c) {
+    const out = { addedP: [], addedV: [], changedP: [], changedV: [] };
+    c.phrases.forEach(p => {
+      const i = phrases.findIndex(x => x.id === p.id);
+      if (i < 0) { phrases.push(p); out.addedP.push(p); }
+      else if (JSON.stringify(phrases[i]) !== JSON.stringify(p)) { phrases[i] = p; out.changedP.push(p); }
+    });
+    c.verbs.forEach(v => {
+      const i = verbs.findIndex(x => x.inf === v.inf);
+      if (i < 0) { verbs.push(v); out.addedV.push(v); }
+      else if (verbs[i].remote && JSON.stringify(verbs[i]) !== JSON.stringify(v)) { verbs[i] = v; out.changedV.push(v); }
+    });
+    return out;
+  }
+
+  function postNew(m) {
+    if (!online) return;
+    const p = m.addedP.concat(m.changedP), v = m.addedV.concat(m.changedV);
+    if (p.length) api('/api/phrases', 'POST', p);
+    if (v.length) api('/api/verbs', 'POST', v);
+  }
+
+  async function fetchRemoteContent(cached) {
+    try {
+      const r = await fetch(CONTENT_URL, { cache: 'no-cache' });
+      if (!r.ok || +r.headers.get('content-length') > MAX_BYTES) return;
+      const txt = await r.text();
+      if (txt.length > MAX_BYTES) return;
+      const c = sanitizeContent(JSON.parse(txt));
+      if (!c || (cached && cached.rev === c.rev)) return;
+      try { localStorage.setItem(CONTENT_KEY, JSON.stringify(Object.assign({ app: 'ciaobella-content', v: 1 }, c))); } catch (e) {}
+      const m = mergeContent(c);
+      postNew(m);
+      const nP = m.addedP.length, nV = m.addedV.length;
+      if (nP || nV) toast([nP ? `${nP} nieuwe ${nP === 1 ? 'zin' : 'zinnen'}` : '', nV ? `${nV} ${nV === 1 ? 'nieuw werkwoord' : 'nieuwe werkwoorden'}` : ''].filter(Boolean).join(' en ') + ' toegevoegd');
+      if ((nP || nV || m.changedP.length || m.changedV.length) && !sess && !editing && S.profile && view !== 'manage') render();
+    } catch (e) { /* offline, missing file or bad JSON: keep what we have */ }
+  }
+
+  let toastEl = null, toastTimer = 0;
+  function toast(msg) {
+    hideToast(true);
+    toastEl = document.createElement('div');
+    toastEl.className = 'toast';
+    toastEl.innerHTML = `<span>${esc(msg)}</span> <button type="button" class="toast-close" aria-label="Melding sluiten">×</button>`;
+    toastEl.querySelector('.toast-close').addEventListener('click', () => hideToast());
+    document.body.appendChild(toastEl);
+    announce(msg);
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (toastEl) toastEl.classList.add('show'); }));
+    toastTimer = setTimeout(() => hideToast(), 10000);
+  }
+  function hideToast(now) {
+    clearTimeout(toastTimer);
+    const el = toastEl; toastEl = null;
+    if (!el) return;
+    el.classList.remove('show');
+    if (now) el.remove(); else setTimeout(() => el.remove(), 400);
+  }
+
+  // ---------- automatic back-ups (localStorage, last 5, newest first) ----------
+  function readBackups() {
+    try {
+      const a = JSON.parse(localStorage.getItem(BACKUP_KEY));
+      return Array.isArray(a) ? a.filter(b => b && b.t && b.state && typeof b.shown === 'object') : [];
+    } catch (e) { return []; }
+  }
+  function backupNow() {
+    if (online) return; // the database already holds the progress
+    try {
+      const list = readBackups();
+      const snap = JSON.stringify({ state: S, shown });
+      if (list[0] && JSON.stringify({ state: list[0].state, shown: list[0].shown }) === snap) return;
+      list.unshift({ t: new Date().toISOString(), state: JSON.parse(snap).state, shown: JSON.parse(snap).shown });
+      list.length = Math.min(list.length, BACKUP_MAX);
+      while (list.length) {
+        try { localStorage.setItem(BACKUP_KEY, JSON.stringify(list)); return; }
+        catch (e) { list.pop(); } // quota: drop the oldest and retry
+      }
+    } catch (e) {}
+  }
+
+  // Shared by file import and restore; throws on an invalid backup.
+  function applyBackup(d) {
+    if (!d || d.app !== 'ciaobella' || !d.state || !d.state.profile || !d.shown || typeof d.shown !== 'object') throw new Error('invalid');
+    S = Object.assign({ profile: null, queue: [], streak: 0, last: null }, d.state);
+    shown = d.shown;
+    try { localStorage.setItem(SHOWN_KEY, JSON.stringify(shown)); } catch (x) {}
+    save();
+  }
+
+  function downloadJson(obj, name) {
+    const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  const fmtBackup = b => new Date(b.t).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
+  function backupsHtml() {
+    const list = readBackups();
+    return `<div class="card"><h2 style="margin-top:0">Automatische back-ups</h2>
+      <p class="small muted">Na elke sessie bewaart de app een kopie in deze browser (de laatste ${BACKUP_MAX}).</p>
+      ${list.length ? `<ul class="backup-list">${list.map((b, i) => `<li class="backup-item"><span class="backup-meta">${esc(fmtBackup(b))} · ${b.state.sessions || 0} ${(b.state.sessions || 0) === 1 ? 'sessie' : 'sessies'}</span>
+        <span class="backup-actions"><button class="btn ghost" data-act="restore" data-i="${i}" aria-label="Zet back-up van ${esc(fmtBackup(b))} terug">Terugzetten</button></span></li>`).join('')}</ul>
+      <div class="row"><button class="btn ghost" data-act="dlbackup">Download laatste back-up</button></div>`
+      : '<p class="small">Nog geen back-ups. Rond een sessie af om de eerste te maken.</p>'}</div>`;
   }
 
   // ---------- conjugation rules ----------
@@ -169,7 +340,7 @@
   const audioBar = text => `<div class="row" role="group" aria-label="Audio">
     ${waveBtn(text)}
     <button class="chip" data-act="slow" aria-pressed="${slow}">🐢 Langzaam</button></div>`;
-  const noteOf = p => NOTES_NL[p.id] || p.note;
+  const noteOf = p => NOTES_NL[p.id] || p.noteNl || p.note;
 
   // ---------- session building ----------
   // Unseen questions first, then the ones shown longest ago.
@@ -511,7 +682,7 @@
         <div class="row"><button class="btn ghost" data-act="export">Back-up opslaan</button>
         <button class="btn ghost" data-act="import">Back-up terugzetten</button></div>
         <input type="file" id="impfile" accept="application/json,.json" hidden>
-        <p class="small" id="impmsg" role="status"></p></div>`}
+        <p class="small" id="impmsg" role="status"></p></div>${backupsHtml()}`}
       <p class="center"><button class="btn block" data-act="home">Terug naar start</button></p>`;
     animateCharts();
   }
@@ -700,7 +871,7 @@
 
   function renderDone() {
     if (sess.daily) markToday();
-    S.sessions = (S.sessions || 0) + 1; save();
+    S.sessions = (S.sessions || 0) + 1; save(); backupNow();
     header();
     const q = S.queue.length;
     app.innerHTML = `<div class="big" aria-hidden="true">${VESPA}</div>
@@ -738,13 +909,25 @@
       case 'home': sess = null; view = null; render(); break;
       case 'manage': view = 'manage'; render(); break;
       case 'stats': view = 'stats'; render(); break;
-      case 'export': {
-        const blob = new Blob([JSON.stringify({ app: 'ciaobella', v: 1, state: S, shown })], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = 'ciaobella-backup-' + today() + '.json';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      case 'export':
+        downloadJson({ app: 'ciaobella', v: 1, state: S, shown }, 'ciaobella-backup-' + today() + '.json');
         $('#impmsg').textContent = 'Back-up opgeslagen in je downloads.'; break;
+      case 'dlbackup': {
+        const lb = readBackups()[0];
+        if (lb) downloadJson({ app: 'ciaobella', v: 1, state: lb.state, shown: lb.shown }, 'ciaobella-backup-' + lb.t.slice(0, 10) + '.json');
+        break;
+      }
+      case 'restore': {
+        const bk = readBackups()[+b.dataset.i];
+        if (!bk || !confirm('Back-up van ' + fmtBackup(bk) + ' terugzetten? Je huidige voortgang wordt eerst als back-up bewaard.')) break;
+        const data = { app: 'ciaobella', v: 1, state: bk.state, shown: bk.shown };
+        try {
+          backupNow();
+          applyBackup(data); render();
+          const m = $('#impmsg'); if (m) m.textContent = 'Back-up teruggezet.';
+          announce('Back-up teruggezet.');
+        } catch (x) { const m = $('#impmsg'); if (m) m.textContent = 'Terugzetten is niet gelukt.'; }
+        break;
       }
       case 'import': $('#impfile').click(); break;
       case 'next': advance(); break;
@@ -775,11 +958,7 @@
       const msg = $('#impmsg');
       try {
         const d = JSON.parse(rd.result);
-        if (d.app !== 'ciaobella' || !d.state || !d.state.profile || typeof d.shown !== 'object') throw 0;
-        S = Object.assign({ profile: null, queue: [], streak: 0, last: null }, d.state);
-        shown = d.shown;
-        try { localStorage.setItem(SHOWN_KEY, JSON.stringify(shown)); } catch (x) {}
-        save(); render();
+        applyBackup(d); render();
       } catch (x) { msg.textContent = 'Dit is geen geldige CiaoBella-back-up.'; }
     };
     rd.readAsText(e.target.files[0]);

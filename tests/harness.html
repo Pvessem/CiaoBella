@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<body><pre id="out">running</pre>
+<iframe id="f" src="about:blank" style="width:400px;height:700px"></iframe>
+<script>
+// Drives wwwroot/index.html in an iframe (same origin) and reports to #out.
+const out = [], log = (k, v) => out.push(k + ': ' + v);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const q = new URLSearchParams(location.search);
+(async () => {
+  const f = document.getElementById('f');
+  const errs = [];
+  localStorage.clear();
+  if (q.get('seed') !== '0') localStorage.setItem('ciaobella.v1', JSON.stringify({ profile: { level: 'B2', focus: 'food', lang: 'nl' }, queue: [], streak: 0, last: null, sessions: 2 }));
+  f.src = '/wwwroot/index.html';
+  await new Promise(r => f.onload = r);
+  f.contentWindow.addEventListener('error', e => errs.push(e.message));
+  await sleep(1500);
+  const d = f.contentDocument;
+  const toast = d.querySelector('.toast');
+  log('toast', toast ? toast.textContent.trim() + ' show=' + toast.classList.contains('show') : 'none');
+  const c = JSON.parse(localStorage.getItem('ciaobella.content.v1') || 'null');
+  log('cache', c ? c.rev + ' p=' + c.phrases.length + ' v=' + c.verbs.length : 'none');
+  if (q.get('session') === '1') {
+    d.querySelector('[data-act=verbs]').click();
+    for (let i = 0; i < 40 && !d.querySelector('[data-act=home]:not(.chip)'); i++) {
+      const form = d.querySelector('#tform, #vform');
+      if (form) { d.querySelector('#ans').value = 'x'; form.dispatchEvent(new f.contentWindow.Event('submit', { cancelable: true, bubbles: true })); }
+      else if (d.querySelector('#obank')) { d.querySelectorAll('#obank .tile').forEach(t => t.click()); d.querySelector('[data-act=ocheck]').click(); }
+      const n = d.querySelector('[data-act=next]'); if (n) n.click();
+      await sleep(20);
+    }
+    log('done', (d.querySelector('h1') || {}).textContent);
+    log('backups', (JSON.parse(localStorage.getItem('ciaobella.backups.v1') || '[]')).length);
+    d.querySelector('[data-act=home]').click();
+    d.querySelector('[data-act=stats]').click();
+    log('backup-items', d.querySelectorAll('.backup-item').length);
+    log('backup-text', (d.querySelector('.backup-meta') || {}).textContent);
+    window.confirm = f.contentWindow.confirm = () => true;
+    const r = d.querySelector('[data-act=restore]');
+    if (r) { r.click(); log('after-restore', (d.querySelector('#impmsg') || {}).textContent + ' backups=' + JSON.parse(localStorage.getItem('ciaobella.backups.v1')).length); }
+  }
+  log('errors', errs.join('|') || 'none');
+  document.getElementById('out').textContent = out.join('\n');
+  document.title = 'DONE';
+})();
+</script>
